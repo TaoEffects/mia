@@ -1,0 +1,8 @@
+:root { color-scheme: light dark; font: 17px system-ui, -apple-system, sans-serif; color: #1d1b22; background: #f7f5fb; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left)); min-height: 100dvh; display: grid; place-items: center; }
+main { max-width: 32rem; text-align: center; line-height: 1.6; }
+h1, h2 { font-size: 1.35rem; }
+img { border-radius: 1.25rem; }
+a { display: inline-block; padding: .75rem; color: inherit; }
+@media (prefers-color-scheme: dark) { :root { color: #ecebf0; background: #18171c; } }

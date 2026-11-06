@@ -1,0 +1,293 @@
+/* Mia, lot 8 (design): paper and ink, frosted glass on top (iOS 26 spirit), a modern serif for Mia's voice, soft
+   ease-in-out motion everywhere. --accent / --fill / --on-fill are the person's colours (famille.toml or the one Tao
+   picked), set by App.svelte. Old names (--bg, --text, --muted, --line, --surface) stay as aliases for the
+   components that use them. */
+@import '@fontsource-variable/newsreader/opsz.css';
+
+:root {
+	/* Bottom elements follow the screen's own rounded corners (concentric, as in iOS 26): the same gap at the
+	   sides and the bottom, and a corner = the screen's corner minus that gap. Tuned on Tao's iPhone Air (home
+	   indicator inset 34 pt, screen corner ~62 pt). Sheet bottom corners are square without an inset (SE, desktop). */
+	--screen-corner: calc(env(safe-area-inset-bottom) * 1.82);
+	--edge: max(0.5rem, calc(env(safe-area-inset-bottom) - 1.1rem));
+	--corner: max(1.8rem, calc(env(safe-area-inset-bottom) * 1.35));
+	--sheet-corner: max(0px, calc(var(--screen-corner) - var(--dock-edge)));
+	--tab-edge: 0.8rem;
+	--tab-corner: max(0px, calc(var(--sheet-corner) - var(--tab-edge)));
+	/* the input box (its buttons' radius + the gap around them) and its distance to the screen's edge: the screen's
+	   corner (~62 pt on the iPhone Air, about 1.82 × the home-indicator inset) minus that corner. The top bar uses
+	   the same side gap, so both have the same width. */
+	--box-corner: 1.85rem;
+	--dock-edge: max(0.5rem, calc(env(safe-area-inset-bottom) * 1.82 - var(--box-corner)));
+	--side-gap: max(0.75rem, calc(var(--dock-edge) - 0.75rem)); /* a little wider than concentric (Tao, 06/11) */
+	--accent: #8b5cf6;
+	--fill: var(--accent);
+	--on-fill: #fff;
+	--accent-ink: color-mix(in oklab, var(--accent) 72%, var(--ink));
+	--tint: color-mix(in oklab, var(--accent) 13%, transparent);
+
+	--paper: #f3eee4;
+	--paper-2: #ebe4d6;
+	--card: rgb(255 253 248 / 0.7);
+	--ink: #231e18;
+	--ink-2: #5f564b;
+	--ink-3: #93897b;
+	--line: rgb(70 50 25 / 0.12);
+	--glass: rgb(250 247 240 / 0.6);
+	--glass-strong: rgb(250 247 240 / 0.94);
+	--glass-line: rgb(255 255 255 / 0.7);
+	--glass-shadow: 0 18px 40px -22px rgb(70 45 15 / 0.45), 0 1px 0 rgb(255 255 255 / 0.75) inset;
+	/* the top bar: a short, light shadow (the big one made a hazy halo up to the island) */
+	--bar-shadow: 0 6px 14px -10px rgb(70 45 15 / 0.3), 0 1px 0 rgb(255 255 255 / 0.75) inset;
+	--grain-opacity: 0.07;
+	--danger: #b3322f;
+
+	--serif: 'Newsreader Variable', 'Hiragino Mincho ProN', 'Yu Mincho', Georgia, serif;
+	--sans: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+	--ease: cubic-bezier(0.65, 0, 0.35, 1);
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+	--spring: cubic-bezier(0.34, 1.32, 0.64, 1);
+
+	/* aliases for the components of the earlier lots */
+	--bg: var(--paper);
+	--side: var(--paper-2);
+	--surface: var(--card);
+	--text: var(--ink);
+	--muted: var(--ink-2);
+	--hover: var(--tint);
+	color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+		--paper: #15120e;
+		--paper-2: #1e1a15;
+		--card: rgb(40 35 29 / 0.6);
+		--ink: #efe7da;
+		--ink-2: #b9ad9c;
+		--ink-3: #85796a;
+		--line: rgb(255 235 200 / 0.1);
+		--glass: rgb(34 30 24 / 0.55);
+		--glass-strong: rgb(36 32 26 / 0.94);
+		--glass-line: rgb(255 245 230 / 0.13);
+		--glass-shadow: 0 18px 40px -20px rgb(0 0 0 / 0.7), 0 1px 0 rgb(255 245 230 / 0.06) inset;
+		--bar-shadow: 0 6px 14px -10px rgb(0 0 0 / 0.6), 0 1px 0 rgb(255 245 230 / 0.06) inset;
+		--grain-opacity: 0.05;
+		--danger: #ff8278;
+		--accent-ink: color-mix(in oklab, var(--accent) 70%, white);
+	}
+}
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--paper: #15120e;
+	--paper-2: #1e1a15;
+	--card: rgb(40 35 29 / 0.6);
+	--ink: #efe7da;
+	--ink-2: #b9ad9c;
+	--ink-3: #85796a;
+	--line: rgb(255 235 200 / 0.1);
+	--glass: rgb(34 30 24 / 0.55);
+	--glass-strong: rgb(36 32 26 / 0.94);
+	--glass-line: rgb(255 245 230 / 0.13);
+	--glass-shadow: 0 18px 40px -20px rgb(0 0 0 / 0.7), 0 1px 0 rgb(255 245 230 / 0.06) inset;
+	--bar-shadow: 0 6px 14px -10px rgb(0 0 0 / 0.6), 0 1px 0 rgb(255 245 230 / 0.06) inset;
+	--grain-opacity: 0.05;
+	--danger: #ff8278;
+	--accent-ink: color-mix(in oklab, var(--accent) 70%, white);
+}
+* {
+	box-sizing: border-box;
+	-webkit-tap-highlight-color: transparent;
+}
+/* The page itself never scrolls (only the conversation and the menus do): iOS gave it 68 pt of play, enough to push
+   the top bar off the screen (Tao, 05/11). */
+html,
+body {
+	margin: 0;
+	height: 100%;
+	overflow: hidden;
+	overscroll-behavior: none;
+	color: var(--ink);
+	font-family: var(--sans);
+	font-size: var(--text-size, 17px);
+	-webkit-text-size-adjust: 100%;
+	-webkit-font-smoothing: antialiased;
+}
+/* Paper, under the status bar too (one surface, no band at the island): a faint accent light at the top and a
+   fine grain, so the glass has something to blur. */
+html {
+	min-height: 100%;
+	/* Paint the same paper and light across the full canvas, even if iOS shortens the viewport. */
+	min-height: max(100%, var(--screen-h, 100dvh), 100lvh);
+	background:
+		radial-gradient(120% 60% at 50% -10%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 60%),
+		var(--paper);
+}
+body {
+	background: transparent;
+}
+@media (min-width: 1000px) {
+	html { background: var(--paper); }
+}
+body::before {
+	content: '';
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: var(--screen-h, 100dvh);
+	height: max(var(--screen-h, 100dvh), 100lvh);
+	pointer-events: none;
+	z-index: 0;
+	opacity: var(--grain-opacity);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+#app {
+	position: relative;
+	z-index: 1;
+	height: 100%;
+}
+
+/* ------------------------------------------------------------------ building blocks */
+.glass {
+	background: var(--glass);
+	-webkit-backdrop-filter: blur(24px) saturate(1.8);
+	backdrop-filter: blur(24px) saturate(1.8);
+	border: 0.5px solid var(--glass-line);
+	box-shadow: var(--glass-shadow);
+}
+.serif {
+	font-family: var(--serif);
+	font-optical-sizing: auto;
+}
+button {
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: 0;
+	cursor: pointer;
+	border-radius: 0.8rem;
+	transition:
+		transform 0.35s var(--ease),
+		background-color 0.35s var(--ease),
+		color 0.35s var(--ease),
+		opacity 0.35s var(--ease);
+}
+button:active:not(:disabled) {
+	transform: scale(0.94);
+	transition-duration: 0.12s;
+}
+button:disabled {
+	cursor: default;
+	opacity: 0.45;
+}
+button.round {
+	display: inline-grid;
+	place-items: center;
+	width: 2.6rem;
+	height: 2.6rem;
+	border-radius: 50%;
+	flex: none;
+}
+@media (hover: hover) {
+	button.round:hover:not(:disabled) {
+		background: var(--tint);
+	}
+}
+button.primary {
+	background: var(--fill);
+	color: var(--on-fill);
+	font-weight: 600;
+	border-radius: 1rem;
+}
+button.icon {
+	display: inline-grid;
+	place-items: center;
+	width: 2.4rem;
+	height: 2.4rem;
+	flex: none;
+	border-radius: 50%;
+}
+button.link {
+	color: var(--ink-2);
+	text-decoration: underline;
+	padding: 0.25rem;
+}
+:focus-visible {
+	outline: 2px solid var(--accent-ink);
+	outline-offset: 2px;
+}
+.muted {
+	color: var(--ink-2);
+}
+svg.i {
+	width: 1.35rem;
+	height: 1.35rem;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.7;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	flex: none;
+}
+/* No blur in keyframes: Safari flickers when it animates a filter near frosted glass. */
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 14px, 0) scale(0.985);
+	}
+}
+@keyframes pop {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 18px, 0) scale(0.9);
+	}
+}
+@keyframes shimmer {
+	to {
+		background-position: -200% 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-delay: 0ms !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
+		transition-duration: 0.01ms !important;
+	}
+}
+
+/* Sheets keep scrolling without flashing scrollbars on iPhone. */
+.sheet, .sheet * { scrollbar-width: none; }
+.sheet::-webkit-scrollbar, .sheet *::-webkit-scrollbar { display: none; }
+
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after {
+	animation-duration: 0.01ms !important;
+	animation-delay: 0ms !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 0.01ms !important;
+	scroll-behavior: auto !important;
+}
+
+/* Includes sheets portalled to body. Restore selection only for useful content. */
+body {
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	/* pan-x pan-y excludes pinch zoom, while preserving scrolling in both directions. */
+	touch-action: pan-x pan-y;
+}
+.bubble, .markdown, .paper-content, input, textarea, select, [contenteditable="true"] {
+	user-select: text;
+	-webkit-user-select: text;
+	-webkit-touch-callout: default;
+}
+/* A smaller inherited label must never trigger Safari's automatic focus zoom. */
+input, textarea, select {
+	font-size: max(16px, 1rem) !important;
+}

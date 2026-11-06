@@ -1,0 +1,16 @@
+.account-title { margin: 1.4rem .3rem .6rem; font-size: .78rem; font-weight: 500; letter-spacing: .06em; color: var(--ink-3); }
+.account-form { display: grid; gap: .8rem; padding: 1rem; margin: .6rem 0; border: .5px solid var(--line); border-radius: 1.3rem; background: var(--card); }
+.account-form label { display: grid; gap: .4rem; min-width: 0; font-size: .9rem; }
+.account-form input:not([type="checkbox"]), .account-form select { min-width: 0; width: 100%; padding: .7rem; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: .8rem; font: inherit; }
+.account-form button, .account-list button { padding: .7rem 1rem; border-radius: 1rem; background: var(--tint); color: var(--accent-ink); }
+.account-password { margin: 1rem 0; }
+.account-password summary { cursor: pointer; padding: .5rem .3rem; }
+.account-hint { font-size: .85rem; color: var(--ink-2); margin: .6rem .3rem; }
+.account-error { color: var(--danger); margin: 1rem .3rem; }
+.account-form .account-checkbox { display: flex; align-items: center; gap: .7rem; }
+.account-checkbox input { flex: none; }
+.account-list { list-style: none; padding: 0; margin: 0; border-radius: 1.3rem; border: .5px solid var(--line); background: var(--card); }
+.account-list li { display: grid; gap: .4rem; padding: 1rem; overflow-wrap: anywhere; }
+.account-list li + li { border-top: .5px solid var(--line); }
+.account-list strong { font-weight: 500; }
+.account-list small { color: var(--ink-2); }

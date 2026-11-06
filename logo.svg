@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+	<!-- Mia code: the Mao, same silhouette and style, with a code sign </> on its body. -->
+	<rect width="512" height="512" rx="116" fill="#ffffff"/>
+	<g transform="translate(-14 -10)">
+		<!-- head and fat body in one smooth outline -->
+		<path fill="#111" d="
+			M 128 176
+			C 128 150, 140 130, 160 120
+			C 160 100, 162 80, 168 66
+			Q 172 58, 178 64
+			C 190 78, 200 92, 206 104
+			C 214 104, 222 106, 228 110
+			C 240 96, 252 84, 264 76
+			Q 272 70, 273 80
+			C 272 98, 268 116, 262 130
+			C 270 150, 280 170, 300 186
+			C 360 210, 420 270, 424 350
+			C 428 410, 400 450, 340 456
+			L 190 456
+			C 140 456, 116 420, 118 380
+			C 120 340, 138 300, 150 270
+			C 156 252, 150 236, 140 222
+			C 128 208, 124 192, 128 176 Z"/>
+		<!-- tail wrapped along the front, outlined in white so it reads apart from the body -->
+		<path fill="#111" stroke="#ffffff" stroke-width="7" stroke-linejoin="round" d="
+			M 410 420
+			C 398 468, 300 482, 196 474
+			C 168 472, 156 460, 166 450
+			C 176 444, 196 448, 214 448
+			C 300 450, 372 440, 410 420 Z"/>
+		<!-- </> in white on the body -->
+		<g fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+			<path d="M 236 312 L 200 346 L 236 380"/>
+			<path d="M 328 312 L 364 346 L 328 380"/>
+			<path d="M 298 300 L 266 392"/>
+		</g>
+	</g>
+</svg>

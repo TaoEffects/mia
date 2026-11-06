@@ -1,0 +1,125 @@
+# Comptes fictifs de régression ; aucun compte ni secret réel.
+
+[models.mia-ou]
+icon = "/models/logo-mia-icone.svg"
+name = "le Mia.ou"
+engine = "gemma-4-26b-a4b"
+context = 32768
+about = "rapide, pour le quotidien"
+about_ja = "速い・ふだん使い"
+speed = 76
+vision = true
+
+[models.mao]
+icon = "/models/logo-mao.svg"
+name = "le Mao"
+engine = "gemma-4-12b-xl"
+context = 98304
+about = "grand format : longues conversations et gros documents, plus lent"
+about_ja = "大きい版：長い会話や大きな資料向け、少しゆっくり"
+speed = 34
+vision = true
+
+[models.mao-code]
+name = "Mao code"
+engine = "qwen3.8-27b"
+context = 24576
+about = "pour le code et les questions techniques, le plus lent"
+about_ja = "プログラミングや技術的な質問向け、いちばんゆっくり"
+speed = 21
+
+[models.images]
+icon = "/models/minou.svg"
+name = "le Minou"
+about = "dessine et retouche des images"
+about_ja = "絵を描いたり写真を加工したり"
+engine = "flux2-klein-9b"
+kind = "image"         # in the menu only when the « images » feature is on
+vision = true          # takes photos: they are retouched
+
+[models.ministral]
+name = "Ministral 14B"
+engine = "ministral-3-14b"
+context = 32768
+about = "modèle de rechange (Mistral), pour un deuxième avis"
+about_ja = "予備のモデル（Mistral）、セカンドオピニオン用"
+speed = 34
+vision = true
+
+[models.qwen-9b]
+name = "Qwen 9B"
+engine = "qwen3.5-9b"
+context = 32768
+about = "petit modèle de rechange, rapide"
+about_ja = "小さめの予備モデル、速い"
+speed = 49
+vision = true
+
+[models.coder-3d]
+name = "Qwen 3D Coder"
+engine = "qwen3.5-4b-3d-coder"
+context = 32768
+about = "essai : scènes 3D en Three.js"
+about_ja = "試験中：Three.js の3Dシーン"
+
+[defaults]
+features = ["web", "reflexion", "images", "pdf", "files", "photos", "demarches", "annonces", "lecture", "papiers"]
+models = ["mia-ou", "mao", "mao-code", "images"]
+web_mode = "button"   # button: Internet when the person turns it on; auto: Mia searches when useful
+
+[palette.violet]
+color = "#8B5CF6"
+fill = "#7C4DEE"
+on_color = "#FFFFFF"
+
+[palette.prune]
+color = "#8E3B76"
+fill = "#7A2F64"
+on_color = "#FFFFFF"
+
+[palette.encre]
+color = "#3B4596"
+fill = "#2F3982"
+on_color = "#FFFFFF"
+
+[palette.klein]
+color = "#2443D6"
+fill = "#1C37B8"
+on_color = "#FFFFFF"
+
+[palette.brique]
+color = "#B4532F"
+fill = "#9E4523"
+on_color = "#FFFFFF"
+
+[people."tao@example.org"]
+text_size = "normal"
+features = ["web", "reflexion", "images", "pdf", "mail", "files", "photos", "demarches", "annonces", "lecture", "papiers"]
+color = "#8B5CF6"
+fill = "#7C4DEE"      # same violet, a touch darker so white text stays easy to read (contrast 5.1)
+on_color = "#FFFFFF"
+extra_models = ["ministral", "qwen-9b", "coder-3d"]   # only Tao; each one on/off in his Réglages
+hello = ["bonjour"]
+
+[people."lina@example.org"]
+text_size = "normal"
+display_name = "ミカ"   # her name everywhere in the app (her account name stays « Lina »)
+color = "#F5C518"
+on_color = "#3A2C00"
+hello = ["こんにちは"]
+hello_sub = ["何をしましょうか？", "何をしましょうか？", "何をしましょうか？"]
+features = ["web", "reflexion", "images", "pdf", "files", "photos", "annonces", "lecture", "papiers"]   # French paperwork does not concern her
+
+[people."paul@example.org"]
+text_size = "normal"
+color = "#14532D"
+on_color = "#FFFFFF"
+hello = ["bonjour", "bonjour", "bonsoir"]
+
+[people."rose@example.org"]
+text_size = "grand"
+color = "#C8A97E"
+on_color = "#3B2E1E"
+features = ["web", "pdf", "mail", "files", "photos", "demarches", "annonces", "lecture", "papiers", "devis"]   # no réflexion, no images
+models = ["mia-ou", "mao"]
+web_mode = "auto"

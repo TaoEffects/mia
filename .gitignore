@@ -1,0 +1,9 @@
+server/famille.toml
+data/
+private/
+*.db
+.venv/
+node_modules/
+web/dist/
+__pycache__/
+.pytest_cache/

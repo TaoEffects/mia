@@ -1,0 +1,233 @@
+# Famille fictive. Lecture au démarrage : MIA_FAMILY=famille.exemple.toml.
+# Connexion par prénom : MIA_LOGIN_DOMAIN=example.org. Ce fichier ne crée aucun compte.
+# Tables models : catalogue ; defaults : droits communs ; palette : couleurs partagées ;
+# people : réglages par adresse de compte (ici toutes fictives).
+
+[models.mia-ou]
+# Chemin public de l’icône du modèle.
+icon = "/models/logo-mia-icone.svg"
+# Nom affiché dans le menu.
+name = "le Mia.ou"
+# Nom du preset llama.cpp ou du moteur d’images (à installer séparément).
+engine = "gemma-4-26b-a4b"
+# Fenêtre de contexte en tokens ; doit correspondre au preset du serveur de modèles.
+context = 32768
+# Description française transmise au modèle.
+about = "rapide, pour le quotidien"
+# Description japonaise transmise au modèle.
+about_ja = "速い・ふだん使い"
+# Vitesse indicative mesurée sur la PS5, en tokens par seconde.
+speed = 76
+# Autorise les photos ; le preset texte doit disposer de son projecteur de vision.
+vision = true
+
+[models.mao]
+# Chemin public de l’icône du modèle.
+icon = "/models/logo-mao.svg"
+# Nom affiché dans le menu.
+name = "le Mao"
+# Nom du preset llama.cpp ou du moteur d’images (à installer séparément).
+engine = "gemma-4-12b-xl"
+# Fenêtre de contexte en tokens ; doit correspondre au preset du serveur de modèles.
+context = 98304
+# Description française transmise au modèle.
+about = "grand format : longues conversations et gros documents, plus lent"
+# Description japonaise transmise au modèle.
+about_ja = "大きい版：長い会話や大きな資料向け、少しゆっくり"
+# Vitesse indicative mesurée sur la PS5, en tokens par seconde.
+speed = 34
+# Autorise les photos ; le preset texte doit disposer de son projecteur de vision.
+vision = true
+
+# Exemple fictif : créer ce fichier hors dépôt ; absent = modèle masqué au démarrage.
+# prompt_file est relatif à MIA_PROMPTS_DIR (par défaut prompts/ à côté de MIA_DB).
+# Les instructions s'ajoutent aux règles de Mia, qui restent prioritaires.
+[models.mao-projet]
+name = "Mao projet jardin"
+engine = "gemma-4-12b-xl"
+context = 98304
+icon = "/models/logo-mao.svg"
+vision = true
+about = "le Mao avec les notes d'un projet de jardin fictif"
+about_ja = "架空の庭づくりのメモを知っている Mao"
+prompt_file = "projet-jardin.md"
+temperature = 0.7 # facultatif, de 0 à 2 ; sinon réglage normal du moteur
+
+[models.mao-code]
+# Nom affiché dans le menu.
+name = "Mao code"
+# Nom du preset llama.cpp ou du moteur d’images (à installer séparément).
+engine = "qwen3.8-27b"
+# Fenêtre de contexte en tokens ; doit correspondre au preset du serveur de modèles.
+context = 24576
+# Description française transmise au modèle.
+about = "pour le code et les questions techniques, le plus lent"
+# Description japonaise transmise au modèle.
+about_ja = "プログラミングや技術的な質問向け、いちばんゆっくり"
+# Vitesse indicative mesurée sur la PS5, en tokens par seconde.
+speed = 21
+
+[models.images]
+# Chemin public de l’icône du modèle.
+icon = "/models/minou.svg"
+# Nom affiché dans le menu.
+name = "le Minou"
+# Description française transmise au modèle.
+about = "dessine et retouche des images"
+# Description japonaise transmise au modèle.
+about_ja = "絵を描いたり写真を加工したり"
+# Nom du preset llama.cpp ou du moteur d’images (à installer séparément).
+engine = "flux2-klein-9b"
+# Type du modèle : text par défaut, image pour le dessin et la retouche.
+kind = "image"
+# Autorise les photos ; le preset texte doit disposer de son projecteur de vision.
+vision = true
+
+[models.ministral]
+# Nom affiché dans le menu.
+name = "Ministral 14B"
+# Nom du preset llama.cpp ou du moteur d’images (à installer séparément).
+engine = "ministral-3-14b"
+# Fenêtre de contexte en tokens ; doit correspondre au preset du serveur de modèles.
+context = 32768
+# Description française transmise au modèle.
+about = "modèle de rechange (Mistral), pour un deuxième avis"
+# Description japonaise transmise au modèle.
+about_ja = "予備のモデル（Mistral）、セカンドオピニオン用"
+# Vitesse indicative mesurée sur la PS5, en tokens par seconde.
+speed = 34
+# Autorise les photos ; le preset texte doit disposer de son projecteur de vision.
+vision = true
+
+[models.qwen-9b]
+# Nom affiché dans le menu.
+name = "Qwen 9B"
+# Nom du preset llama.cpp ou du moteur d’images (à installer séparément).
+engine = "qwen3.5-9b"
+# Fenêtre de contexte en tokens ; doit correspondre au preset du serveur de modèles.
+context = 32768
+# Description française transmise au modèle.
+about = "petit modèle de rechange, rapide"
+# Description japonaise transmise au modèle.
+about_ja = "小さめの予備モデル、速い"
+# Vitesse indicative mesurée sur la PS5, en tokens par seconde.
+speed = 49
+# Autorise les photos ; le preset texte doit disposer de son projecteur de vision.
+vision = true
+
+[models.coder-3d]
+# Nom affiché dans le menu.
+name = "Qwen 3D Coder"
+# Nom du preset llama.cpp ou du moteur d’images (à installer séparément).
+engine = "qwen3.5-4b-3d-coder"
+# Fenêtre de contexte en tokens ; doit correspondre au preset du serveur de modèles.
+context = 32768
+# Description française transmise au modèle.
+about = "essai : scènes 3D en Three.js"
+# Description japonaise transmise au modèle.
+about_ja = "試験中：Three.js の3Dシーン"
+
+[defaults]
+# Fonctions autorisées ; les réglages personnels peuvent ensuite les désactiver.
+features = ["web", "reflexion", "images", "pdf", "files", "photos", "demarches", "annonces", "lecture", "papiers"]
+# Identifiants des modèles proposés par défaut (définis dans models).
+models = ["mia-ou", "mao", "mao-code", "images"]
+# Internet : button sur demande, auto quand le modèle en a besoin.
+web_mode = "button"
+
+[palette.violet]
+# Couleur d’accent au format hexadécimal.
+color = "#8B5CF6"
+# Fond des bulles et boutons ; sinon reprend color.
+fill = "#7C4DEE"
+# Couleur du texte sur le fond, à choisir avec un contraste suffisant.
+on_color = "#FFFFFF"
+
+[palette.prune]
+# Couleur d’accent au format hexadécimal.
+color = "#8E3B76"
+# Fond des bulles et boutons ; sinon reprend color.
+fill = "#7A2F64"
+# Couleur du texte sur le fond, à choisir avec un contraste suffisant.
+on_color = "#FFFFFF"
+
+[palette.encre]
+# Couleur d’accent au format hexadécimal.
+color = "#3B4596"
+# Fond des bulles et boutons ; sinon reprend color.
+fill = "#2F3982"
+# Couleur du texte sur le fond, à choisir avec un contraste suffisant.
+on_color = "#FFFFFF"
+
+[palette.klein]
+# Couleur d’accent au format hexadécimal.
+color = "#2443D6"
+# Fond des bulles et boutons ; sinon reprend color.
+fill = "#1C37B8"
+# Couleur du texte sur le fond, à choisir avec un contraste suffisant.
+on_color = "#FFFFFF"
+
+[palette.brique]
+# Couleur d’accent au format hexadécimal.
+color = "#B4532F"
+# Fond des bulles et boutons ; sinon reprend color.
+fill = "#9E4523"
+# Couleur du texte sur le fond, à choisir avec un contraste suffisant.
+on_color = "#FFFFFF"
+
+[people."elio@example.org"]
+# Taille initiale : normal (17 px), grand (20 px), tres-grand (23 px).
+text_size = "normal"
+# Fonctions autorisées ; les réglages personnels peuvent ensuite les désactiver.
+features = ["web", "reflexion", "images", "pdf", "mail", "files", "photos", "demarches", "annonces", "lecture", "papiers"]
+# Couleur d’accent au format hexadécimal.
+color = "#8B5CF6"
+# Fond des bulles et boutons ; sinon reprend color.
+fill = "#7C4DEE"
+# Couleur du texte sur le fond, à choisir avec un contraste suffisant.
+on_color = "#FFFFFF"
+# Modèles supplémentaires activables dans les réglages.
+extra_models = ["ministral", "qwen-9b", "coder-3d", "mao-projet"]
+
+# Salutation neutre : une ligne constante ou trois lignes matin / après-midi / soir.
+hello = ["bonjour"]
+
+[people."mika@example.org"]
+# Taille initiale : normal (17 px), grand (20 px), tres-grand (23 px).
+text_size = "normal"
+# Nom affiché, sans changer le nom de connexion du compte.
+display_name = "ミカ"
+# Couleur d’accent au format hexadécimal.
+color = "#F5C518"
+# Couleur du texte sur le fond, à choisir avec un contraste suffisant.
+on_color = "#3A2C00"
+# Salutation neutre : une ligne constante ou trois lignes matin / après-midi / soir.
+hello = ["こんにちは"]
+# Sous-titre facultatif, une ligne ou trois selon le moment de la journée.
+hello_sub = ["何をしましょうか？", "何をしましょうか？", "何をしましょうか？"]
+# Fonctions autorisées ; les réglages personnels peuvent ensuite les désactiver.
+features = ["web", "reflexion", "images", "pdf", "files", "photos", "annonces", "lecture", "papiers"]
+
+[people."noe@example.org"]
+# Taille initiale : normal (17 px), grand (20 px), tres-grand (23 px).
+text_size = "normal"
+# Couleur d’accent au format hexadécimal.
+color = "#14532D"
+# Couleur du texte sur le fond, à choisir avec un contraste suffisant.
+on_color = "#FFFFFF"
+# Salutation neutre : une ligne constante ou trois lignes matin / après-midi / soir.
+hello = ["bonjour", "bonjour", "bonsoir"]
+
+[people."lina@example.org"]
+# Taille initiale : normal (17 px), grand (20 px), tres-grand (23 px).
+text_size = "grand"
+# Couleur d’accent au format hexadécimal.
+color = "#C8A97E"
+# Couleur du texte sur le fond, à choisir avec un contraste suffisant.
+on_color = "#3B2E1E"
+# Fonctions autorisées ; les réglages personnels peuvent ensuite les désactiver.
+features = ["web", "pdf", "mail", "files", "photos", "demarches", "annonces", "lecture", "papiers", "devis"]
+# Identifiants des modèles proposés par défaut (définis dans models).
+models = ["mia-ou", "mao"]
+# Internet : button sur demande, auto quand le modèle en a besoin.
+web_mode = "auto"

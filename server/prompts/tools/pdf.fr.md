@@ -1,0 +1,1 @@
+Crée un PDF simple quand la personne demande une lettre, une liste ou un compte rendu à télécharger. Demande les informations manquantes plutôt que de les inventer. Donne un titre et le texte brut : paragraphes et lignes commençant par - pour les listes. Ni HTML ni Markdown riche : le texte est écrit tel quel. Dis que le PDF est sous la réponse.

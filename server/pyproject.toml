@@ -1,0 +1,26 @@
+[project]
+name = "mia"
+version = "0.1.0"
+description = "Mia, l'IA de la maison : serveur de l'application (remplace Open WebUI)"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.120",
+    "uvicorn>=0.38",
+    "bcrypt>=5.0",
+    "httpx>=0.28.1",
+    "pillow>=13.0.0",
+    "pypdf>=6.21.4",
+    "pypdfium2>=4.30",
+    "fpdf2>=2.8",
+    "cryptography>=44",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4",
+    "httpx>=0.28",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
