@@ -41,6 +41,5 @@ Pour le dépôt GitHub **privé**, exporter une révision relue avec `git archiv
 
 ## Crédits
 
-Créé par **Tao**, avec **Claude d’Anthropic** pour la conception et le design, et **ChatGPT « Sol »** pour une partie du développement et les relectures.
 
 Modèles personnels : `prompt_file = "projet.md"` dans une table de modèle charge des instructions privées depuis `prompts/` à côté de la base (`data/prompts/` par défaut), configurable par `MIA_PROMPTS_DIR`. Chemins absolus et sorties de ce dossier (liens compris) refusés ; fichier absent ou illisible : modèle masqué et avertissement au démarrage. Réserver son identifiant aux modèles de la personne concernée, hors `defaults`. `temperature` est facultative (0 à 2). Ne jamais versionner ces fichiers ; exclure aussi tout dossier privé choisi via la variable de tout export. Les règles et outils de Mia restent prioritaires.
