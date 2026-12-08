@@ -2,7 +2,7 @@
   <img src="logo.svg" alt="Mia — Miaou Industries" width="88" height="88" />
 </p>
 
-<h1 align="center">Mia 2.0</h1>
+<h1 align="center">Mia</h1>
 
 <p align="center">
   <strong>Self-hosted, local-first AI assistant, autonomous web workspace, and desktop companion.</strong><br />
