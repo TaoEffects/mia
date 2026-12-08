@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { api, ApiError, type User } from './api';
 	import type { Texts } from './i18n';
 
@@ -7,6 +8,15 @@
 	let password = $state('');
 	let error = $state('');
 	let busy = $state(false);
+
+	onMount(() => {
+		const root = document.documentElement;
+		root.setAttribute('data-login-scroll', '');
+		return () => {
+			root.removeAttribute('data-login-scroll');
+			window.scrollTo(0, 0);
+		};
+	});
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -41,12 +51,17 @@
 
 <style>
 	.login {
-		min-height: 100dvh;
+		--login-keyboard-space: 0px;
+		/* Extend the scroll range below the form without recentering it during native focus scroll. */
+		min-height: calc(var(--screen-h, 100dvh) + var(--login-keyboard-space));
 		display: grid;
 		place-content: center;
 		justify-items: center;
 		gap: 2rem;
-		padding: env(safe-area-inset-top) var(--edge) env(safe-area-inset-bottom);
+		padding: env(safe-area-inset-top) var(--edge) calc(env(safe-area-inset-bottom) + var(--login-keyboard-space));
+	}
+	:global(html[data-keyboard]) .login {
+		--login-keyboard-space: var(--kb);
 	}
 	h1 {
 		margin: 0;

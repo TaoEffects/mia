@@ -23,7 +23,7 @@ def test_auth_model_rights_body_and_no_image_load(tmp_path):
         import httpx
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://mia") as anon:
             assert (await anon.post("/api/models/mao/load", headers={"X-Mia": "1"})).status_code == 401
-        async with client(app, "lina") as c:
+        async with client(app, "aina") as c:
             assert (await c.post("/api/models/ministral/load")).status_code == 404
             assert (await c.post("/api/models/not-an-engine/load")).status_code == 404
             assert (await c.post("/api/models/mao/load", json={"prompt": "hello"})).status_code == 422
@@ -38,7 +38,7 @@ def test_latest_intention_only_and_per_person_limit(tmp_path):
     app = make_app(tmp_path)
 
     async def run():
-        async with client(app, "lina") as c, client(app, "tao") as tao:
+        async with client(app, "aina") as c, client(app, "tao") as tao:
             await app.state.slot.acquire("answer")
             for model in ["mao", "mia-ou", "mao", "mia-ou", "mao", "mia-ou"]:
                 assert (await c.post(f"/api/models/{model}/load")).status_code == 200
@@ -96,7 +96,7 @@ def test_drawing_retains_gpu_even_after_its_reader_stops(tmp_path):
                 await finish.wait()
                 return b"png"
         app.state.painter = Painter()
-        async with client(app, "lina") as c:
+        async with client(app, "aina") as c:
             await app.state.slot.acquire("drawing")
             drawing = asyncio.create_task(_drawing_job(app.state, "chat", []))
             await started.wait()
@@ -123,7 +123,7 @@ def test_preload_cancellation_keeps_slot_through_repeated_cancellation(tmp_path)
                 cleaning.set()
                 await finish.wait()
         app.state.backend.load = load
-        async with client(app, "lina") as c:
+        async with client(app, "aina") as c:
             await c.post("/api/models/mao/load")
             await entered.wait()
             task = app.state.preloads.task
@@ -164,7 +164,7 @@ def test_image_choice_withdraws_pending_text_and_ready_model_does_not_reload(tmp
     app = make_app(tmp_path)
 
     async def run():
-        async with client(app, "lina") as c:
+        async with client(app, "aina") as c:
             await c.post("/api/models/mao/load")
             await until(c, "mao", "ready")
             await asyncio.gather(*app.state.tasks)

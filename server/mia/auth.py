@@ -30,13 +30,13 @@ def normalize_login(login: str, domain: str) -> str:
 
 
 def public_user(request: Request, row) -> dict:
-    from .settings import colours_of, text_size_of, personalization
+    from .settings import colours_of, hello_of, text_size_of, personalization
     p = request.app.state.family.for_user(row)
     stored = request.app.state.store.get_settings(row["id"])
     return {"text_size": text_size_of(p, stored), "id": row["id"], "name": row["name"], "email": row["email"], "role": row["role"], "locale": row["locale"],
             **colours_of(p, stored), **personalization(stored),
             "must_change_password": bool(row["must_change_password"]),
-            "display_name": row["display_name"] or p.display_name or row["name"], "hello": list(p.hello), "hello_sub": list(p.hello_sub)}
+            "display_name": row["display_name"] or p.display_name or row["name"], **hello_of(p, stored)}
 
 
 def current_user(request: Request):

@@ -14,12 +14,15 @@
 		showInternet,
 		showReflexion,
 		showDraw,
+		showDeep = false,
+		deep = $bindable(false),
 		internet = $bindable(),
 		reflexion = $bindable(),
 		draw = $bindable(),
 		onCamera,
 		onPhotos,
 		onFile,
+		onPaste,
 		onClose,
 	}: {
 		open: boolean;
@@ -30,12 +33,15 @@
 		showInternet: boolean;
 		showReflexion: boolean;
 		showDraw: boolean;
+		showDeep?: boolean;
+		deep?: boolean;
 		internet: boolean;
 		reflexion: boolean;
 		draw: boolean;
 		onCamera: () => void;
 		onPhotos: () => void;
 		onFile: () => void;
+		onPaste?: () => void;
 		onClose: () => void;
 	} = $props();
 </script>
@@ -50,9 +56,12 @@
 			{#if canFiles}
 				<button class="tile" style="--i:2" onclick={onFile}><Icon name="file" size={1.9} /><span>{t.plusFile}</span></button>
 			{/if}
+			{#if onPaste}
+				<button class="tile" style="--i:3" onclick={onPaste}><Icon name="copy" size={1.9} /><span>Coller</span></button>
+			{/if}
 		</div>
 	{/if}
-	{#if showInternet || showReflexion || showDraw}
+	{#if showInternet || showReflexion || showDraw || showDeep}
 		<div class="rows">
 			{#if showInternet}
 				<button class="row" class:on={internet} aria-pressed={internet} onclick={() => (internet = !internet)}>
@@ -62,6 +71,11 @@
 			{#if showReflexion}
 				<button class="row" class:on={reflexion} aria-pressed={reflexion} onclick={() => (reflexion = !reflexion)}>
 					<Icon name="spark" /><span>{t.reflexionChip}</span><span class="switch"></span>
+				</button>
+			{/if}
+			{#if showDeep}
+				<button class="row" class:on={deep} aria-pressed={deep} onclick={() => (deep = !deep)}>
+					<Icon name="search" /><span>{t.look.deepLong}</span><span class="switch"></span>
 				</button>
 			{/if}
 			{#if showDraw}

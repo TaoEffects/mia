@@ -13,5 +13,5 @@ export COPYFILE_DISABLE=1
 tar --exclude __pycache__ -C server -czf "$T/srv.tgz" mia prompts famille.toml pyproject.toml uv.lock
 tar -C web/dist -czf "$T/web.tgz" .
 scp -q "$T/srv.tgz" "$T/web.tgz" "$T/requirements.txt" "$PS5:/tmp/"
-ssh "$PS5" 'cd /srv/mia-app && rm -rf web.new && mkdir web.new && tar xzf /tmp/web.tgz -C web.new && rm -rf web && mv web.new web && tar xzf /tmp/srv.tgz -C server && cp /tmp/requirements.txt requirements.txt && bash relancer.sh 2>&1 | tail -3'
+ssh "$PS5" 'set -euo pipefail; cd /srv/mia-app && rm -rf web.new && mkdir web.new && tar xzf /tmp/web.tgz -C web.new && rm -rf web && mv web.new web && tar xzf /tmp/srv.tgz -C server && cp /tmp/requirements.txt claude-mia-requirements.txt && bash relancer.sh'
 echo "déployé : $(git rev-parse --short HEAD)$(git status --short | grep -q . && echo ' + modifications non committées' || true)"

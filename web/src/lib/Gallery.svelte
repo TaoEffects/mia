@@ -3,8 +3,9 @@
 	import Icon from './Icon.svelte';
 	import { api, type Drawing } from './api';
 	import type { Texts } from './i18n';
+	import { origin, type PreviewImage } from './image-preview';
 
-	let { open, t, onClose }: { open: boolean; t: Texts; onClose: () => void } = $props();
+	let { open, t, onClose, onPreview }: { open: boolean; t: Texts; onClose: () => void; onPreview: (image: PreviewImage) => void } = $props();
 	let drawings = $state<Drawing[] | null>(null);
 	let failed = $state(false);
 
@@ -36,7 +37,7 @@
 			<div class="grid">
 				{#each drawings as d, i (d.id)}
 					<figure style:animation-delay={`${Math.min(i, 8) * 45}ms`}>
-						<a href="/api/files/{d.id}" aria-label={`${t.openImage} : ${d.name}`} target="_blank" rel="noopener noreferrer"><img src="/api/files/{d.id}" alt="" loading="lazy" /></a>
+						<button class="preview" onclick={(e) => onPreview({ src: `/api/files/${d.id}`, name: d.name, from: origin(e) })} aria-label={`${t.openImage} : ${d.name}`}><img src="/api/files/{d.id}" alt="" loading="lazy" /></button>
 						<a class="dl glass" href="/api/files/{d.id}" download={d.name} aria-label={t.download} title={t.download}><Icon name="download" size={1.1} /></a>
 					</figure>
 				{/each}
@@ -87,6 +88,7 @@
 		object-fit: cover;
 		transition: transform .45s var(--ease);
 	}
+	.preview { display: block; width: 100%; height: 100%; padding: 0; border-radius: inherit; }
 	@media (hover: hover) {
 		figure:hover img {
 			transform: scale(1.03);

@@ -1,6 +1,6 @@
 """Réglages: what each person switched on, within what famille.toml allows them, and their model menu.
 
-Stored per person as a small JSON object; anything missing takes its default (features on, extra models on,
+Stored per person as a small JSON object; anything missing takes its default (features on, extra models off,
 Internet mode from famille.toml, first model of the menu). Values for things a person may not have are
 never stored or returned.
 """
@@ -14,10 +14,16 @@ from .auth import current_user
 from .family import TEXT_SIZES, WEB_MODES, Family, Model, Person
 
 
+def extra_enabled(stored: dict, model_id: str) -> bool:
+    # A saved selection is already an explicit choice, including accounts predating
+    # the opt-in defaults. A later off switch still takes precedence over it.
+    return stored.get("extra_models", {}).get(model_id, stored.get("model") == model_id)
+
+
 def menu(family: Family, person: Person, stored: dict) -> list[Model]:
     features = enabled_features(person, stored)
     base = [family.models[m] for m in person.models if family.models[m].kind == "text" or "images" in features]
-    extras = [family.models[m] for m in person.extra_models if stored.get("extra_models", {}).get(m, True)]
+    extras = [family.models[m] for m in person.extra_models if extra_enabled(stored, m)]
     return base + extras
 
 
@@ -42,13 +48,23 @@ def view(family: Family, person: Person, stored: dict) -> dict:
         "web_mode": stored.get("web_mode", person.web_mode),
         "extra_models": [{"id": m, "name": family.models[m].name,
                           "about": family.models[m].about, "about_ja": family.models[m].about_ja,
-                          "on": stored.get("extra_models", {}).get(m, True)} for m in person.extra_models],
+                          "on": extra_enabled(stored, m)} for m in person.extra_models],
         "menu": [{"id": m.id, "name": m.name, "kind": m.kind, "vision": m.vision, "about": m.about, "about_ja": m.about_ja,
-                  "speed": m.speed, "icon": m.icon} for m in menu(family, person, stored)],
+                  "speed": m.speed, "icon": m.icon, "context": m.context} for m in menu(family, person, stored)],
         "model": model.id if model else None,
+        "agent_enabled": bool(stored.get("agent_enabled", False)),
+        "memory_enabled": bool(stored.get("memory_enabled", True)),
+        "browser_enabled": bool(stored.get("browser_enabled", True)),
+        "browser_visible": bool(stored.get("browser_visible", False)),
+        "permission_level": stored.get("permission_level", "ask") if stored.get("permission_level") in ("read_only", "ask", "full_auto") else "ask",
+        "workspace_mode": stored.get("workspace_mode", "chat") if stored.get("agent_enabled", False) else "chat",
+        "shortcuts": {k: stored.get("shortcuts", {}).get(k, "menu") for k in ("images", "papers", "agent")},
         **colours_of(person, stored),
         **personalization(stored),
         "text_size": text_size_of(person, stored),
+        **hello_of(person, stored),
+        "hello_custom": list(stored.get("hello", [])),  # the person's own lines ([] = the ones of famille.toml)
+        "hello_family": list(person.hello),  # famille.toml's lines, shown as the examples in Réglages
         "icons_only": stored.get("icons_only", False),  # Affichage: buttons of the input box without their text
         "list_style": stored.get("list_style", "groups"),
         # Réflexion and images: « button » (a button in the input box) or « auto » (Mia decides, mia/auto.py).
@@ -81,6 +97,18 @@ def personalization(stored: dict) -> dict:
             "avatar": "/api/settings/photo?v=" + hashlib.sha256(photo.encode()).hexdigest()[:16] if photo else ""}
 
 
+HELLO_MAX = 60  # characters per welcome line
+
+
+def hello_of(person: Person, stored: dict) -> dict:
+    """The welcome of the empty conversation: the person's own lines (Réglages), else famille.toml's.
+    One line for the whole day, or three: morning, afternoon, evening. Own lines come without a second line."""
+    own = stored.get("hello")
+    if own:
+        return {"hello": list(own), "hello_sub": []}
+    return {"hello": list(person.hello), "hello_sub": list(person.hello_sub)}
+
+
 class Patch(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)  # reject unknown settings and implicit type conversions
     theme: str | None = None
@@ -97,11 +125,32 @@ class Patch(BaseModel):
     colour: str | None = None
     reflexion_mode: str | None = None
     image_mode: str | None = None
+    agent_enabled: bool | None = None
+    browser_enabled: bool | None = None
+    browser_visible: bool | None = None
+    permission_level: str | None = None
+    workspace_mode: str | None = None
+    shortcuts: dict[str, str] | None = None
+    hello: list[str] | None = None  # [] = back to famille.toml's welcome
 
 
 def apply(family: Family, person: Person, stored: dict, patch: Patch) -> dict:
     """The new stored settings; PermissionError for something this person may not have, ValueError if invalid."""
     new = {k: (dict(v) if isinstance(v, dict) else v) for k, v in stored.items()}
+    if patch.agent_enabled is not None:
+        new["agent_enabled"] = patch.agent_enabled
+        if not patch.agent_enabled:
+            new["workspace_mode"] = "chat"
+    if patch.workspace_mode is not None:
+        if patch.workspace_mode not in ("chat", "agent"):
+            raise ValueError("workspace_mode")
+        if patch.workspace_mode == "agent" and not new.get("agent_enabled"):
+            raise PermissionError("mia.gent désactivé")
+        new["workspace_mode"] = patch.workspace_mode
+    for key, where in (patch.shortcuts or {}).items():
+        if key not in ("images", "papers", "agent") or where not in ("menu", "settings"):
+            raise ValueError("shortcuts")
+        new.setdefault("shortcuts", {})[key] = where
     for f, on in (patch.features or {}).items():
         if f not in person.features:
             raise PermissionError(f"feature {f}")
@@ -137,6 +186,14 @@ def apply(family: Family, person: Person, stored: dict, patch: Patch) -> dict:
         new["text_size"] = patch.text_size
     if patch.icons_only is not None:
         new["icons_only"] = patch.icons_only
+    if patch.browser_enabled is not None:
+        new["browser_enabled"] = patch.browser_enabled
+    if patch.browser_visible is not None:
+        new["browser_visible"] = patch.browser_visible
+    if patch.permission_level is not None:
+        if patch.permission_level not in ("read_only", "ask", "full_auto"):
+            raise ValueError("permission_level")
+        new["permission_level"] = patch.permission_level
     for key in ("reflexion_mode", "image_mode"):
         value = getattr(patch, key)
         if value is not None:
@@ -147,6 +204,15 @@ def apply(family: Family, person: Person, stored: dict, patch: Patch) -> dict:
         if patch.list_style not in ("groups", "flat"):
             raise ValueError("list_style")
         new["list_style"] = patch.list_style
+    if patch.hello is not None:
+        import unicodedata
+        lines = [line.strip() for line in patch.hello]
+        if not any(lines):
+            lines = []
+        if len(lines) not in (0, 1, 3) or any(len(line) > HELLO_MAX for line in lines) \
+                or any(unicodedata.category(c).startswith("C") for line in lines for c in line):
+            raise ValueError("hello")
+        new["hello"] = lines
     if patch.colour is not None:
         if patch.colour and patch.colour not in {c[0] for c in person.colours}:
             raise PermissionError(f"colour {patch.colour}")
@@ -187,7 +253,7 @@ models_router = APIRouter(prefix="/api/models")
 @models_router.get("")
 async def list_models(request: Request, user=Depends(current_user)):
     family, person, stored = _context(request, user)
-    return [{"id": m.id, "name": m.name, "kind": m.kind,
+    return [{"id": m.id, "name": m.name, "kind": m.kind, "context": m.context,
              "state": await model_state(request.app.state, m.engine) if m.kind == "text" else "asleep"}
             for m in menu(family, person, stored)]
 

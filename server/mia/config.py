@@ -29,8 +29,8 @@ class Settings:
     image_url: str = "http://127.0.0.1:7861"  # ps5-image-server (FLUX drawings)
     # French paperwork (tool « demarches »): the official fiches (rebuilt weekly by ps5-fiches-sp) and the
     # demarches-skills cards, both kept on the PS5 by the old system; missing = the tool goes online instead.
-    fiches_json: Path = Path("/srv/llm/open-webui/service-public/fiches.json")
-    demarches_dir: Path = Path("/srv/llm/open-webui/demarches-skills/fr")
+    fiches_json: Path = Path("/srv/mia-app/data/service-public/fiches.json")
+    demarches_dir: Path = Path("/srv/mia-app/data/demarches-skills/fr")
     companies_url: str = "https://recherche-entreprises.api.gouv.fr"  # official company directory (free, no key)
     ocr_engine: str = "glm-ocr"  # the router's preset that reads scans (tool « lire_document »)
     factures_registre: Path | None = None  # None = one per database: factures/<base>/registre.json next to it
@@ -65,7 +65,7 @@ def from_env() -> Settings:
         searx_url=os.environ.get("MIA_SEARX_URL", "http://127.0.0.1:8888"),
         image_url=os.environ.get("MIA_IMAGE_URL", "http://127.0.0.1:7861"),
         ocr_engine=os.environ.get("MIA_OCR_ENGINE", "glm-ocr"),
-        fiches_json=Path(os.environ.get("MIA_FICHES_JSON", "/srv/llm/open-webui/service-public/fiches.json")),
-        demarches_dir=Path(os.environ.get("MIA_DEMARCHES_DIR", "/srv/llm/open-webui/demarches-skills/fr")),
+        fiches_json=Path(os.environ.get("MIA_FICHES_JSON", "/srv/mia-app/data/service-public/fiches.json")),
+        demarches_dir=Path(os.environ.get("MIA_DEMARCHES_DIR", "/srv/mia-app/data/demarches-skills/fr")),
         **({"family_path": Path(os.environ["MIA_FAMILY"])} if "MIA_FAMILY" in os.environ else {}),
     )

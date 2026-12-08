@@ -294,9 +294,9 @@ def call(name, **args):
     return {"id": f"{name}-{json.dumps(args)}", "name": name, "arguments": json.dumps(args)}
 
 
-def test_rose_gets_the_official_fiches_with_their_links(paperwork, rose):
+def test_zaza_gets_the_official_fiches_with_their_links(paperwork, zaza):
     seen = model_calling(paperwork, [[call("demarche_officielle", question="carte grise")]])
-    chat_id, events = send(rose, "je dois changer l'adresse de ma carte grise")
+    chat_id, events = send(zaza, "je dois changer l'adresse de ma carte grise")
     assert ("reading_fiches", "carte grise") in [(e["code"], e.get("query")) for e in events if e["type"] == "status"]
     assert events[-1]["type"] == "done"
     system = seen["messages"][0][0]["content"]
@@ -308,17 +308,17 @@ def test_rose_gets_the_official_fiches_with_their_links(paperwork, rose):
     # the model of the answer chose the fiches (« 2,1 »), its slot still held: no second take of the slot
     assert len(seen["picks"]) == 1 and seen["slot_busy_in_pick"] == [True]
     assert "Question : carte grise je dois changer l'adresse de ma carte grise" in seen["picks"][0]
-    saved = rose.get(f"/api/chats/{chat_id}").json()["messages"][-1]
+    saved = zaza.get(f"/api/chats/{chat_id}").json()["messages"][-1]
     assert saved["sources"][0]["url"].startswith("https://www.service-public.gouv.fr/") and len(saved["sources"]) == 2
     assert not paperwork.state.slot.busy
 
 
-def test_lina_has_no_paperwork_tool_and_a_call_never_runs(paperwork, lina, monkeypatch):
+def test_aina_has_no_paperwork_tool_and_a_call_never_runs(paperwork, aina, monkeypatch):
     ran = []
     monkeypatch.setitem(toolbox.REGISTRY, "demarche_officielle", dataclasses.replace(
         demarches.FICHES, run=lambda ctx, args: ran.append(args)))
     seen = model_calling(paperwork, [[call("demarche_officielle", question="impôts")]])
-    _, events = send(lina, "x")
+    _, events = send(aina, "x")
     assert ran == [] and not ({"demarche_officielle", "chercher_entreprise"} & set(seen["offered"][0])) and events[-1]["type"] == "done"
     assert seen["messages"][1][-1]["content"] == toolbox.told["refused"]["ja"]
     assert "demarche_officielle" not in seen["messages"][0][0]["content"]
@@ -332,10 +332,10 @@ def test_a_tool_switched_off_in_reglages_is_not_offered(paperwork, tao):
     assert not [e for e in events if e.get("code") == "searching_company"]
 
 
-def test_budgets_hold_even_within_one_round(paperwork, rose):
+def test_budgets_hold_even_within_one_round(paperwork, zaza):
     many = [call("demarche_officielle", question=f"question {i}") for i in range(4)]
     seen = model_calling(paperwork, [many, many])
-    _, events = send(rose, "x")
+    _, events = send(zaza, "x")
     statuses = [e for e in events if e.get("code") == "reading_fiches"]
     assert len(statuses) == demarches.FICHES.budget == 2
     results = [m["content"] for m in seen["messages"][1] if m["role"] == "tool"]
@@ -343,46 +343,46 @@ def test_budgets_hold_even_within_one_round(paperwork, rose):
     assert "demarche_officielle" not in seen["offered"][1]  # spent: no longer offered
 
 
-def test_a_failing_tool_is_told_to_the_model_and_the_answer_goes_on(paperwork, rose, monkeypatch):
+def test_a_failing_tool_is_told_to_the_model_and_the_answer_goes_on(paperwork, zaza, monkeypatch):
     async def broken(ctx, args):
         raise RuntimeError("panne")
 
     monkeypatch.setitem(toolbox.REGISTRY, "chercher_entreprise", dataclasses.replace(demarches.ENTREPRISES, run=broken))
     seen = model_calling(paperwork, [[call("chercher_entreprise", nom_ou_siret="x")]])
-    _, events = send(rose, "x")
+    _, events = send(zaza, "x")
     assert seen["messages"][1][-1]["content"] == toolbox.told["failed"]["fr"] and events[-1]["type"] == "done"
 
 
-def test_a_tool_returning_something_else_counts_as_a_failure(paperwork, rose, monkeypatch):
+def test_a_tool_returning_something_else_counts_as_a_failure(paperwork, zaza, monkeypatch):
     async def odd(ctx, args):
         return "du texte au lieu d'un Result"
 
     monkeypatch.setitem(toolbox.REGISTRY, "chercher_entreprise", dataclasses.replace(demarches.ENTREPRISES, run=odd))
     seen = model_calling(paperwork, [[call("chercher_entreprise", nom_ou_siret="x")]])
-    _, events = send(rose, "x")
+    _, events = send(zaza, "x")
     assert seen["messages"][1][-1]["content"] == toolbox.told["failed"]["fr"] and events[-1]["type"] == "done"
 
 
-def test_a_slow_tool_is_stopped_at_its_time_limit(paperwork, rose, monkeypatch):
+def test_a_slow_tool_is_stopped_at_its_time_limit(paperwork, zaza, monkeypatch):
     async def slow(ctx, args):
         await asyncio.sleep(30)
 
     monkeypatch.setattr(toolbox, "TIMEOUT", 0.1)
     monkeypatch.setitem(toolbox.REGISTRY, "chercher_entreprise", dataclasses.replace(demarches.ENTREPRISES, run=slow))
     seen = model_calling(paperwork, [[call("chercher_entreprise", nom_ou_siret="x")]])
-    _, events = send(rose, "x")
-    assert seen["messages"][1][-1]["content"] == toolbox.told["failed"]["fr"] and events[-1]["type"] == "done"
+    _, events = send(zaza, "x")
+    assert seen["messages"][1][-1]["content"] == toolbox.told["timeout"]["fr"] and events[-1]["type"] == "done"
 
 
-def test_the_fiche_choice_falls_back_to_the_word_search(paperwork, rose):
+def test_the_fiche_choice_falls_back_to_the_word_search(paperwork, zaza):
     seen = model_calling(paperwork, [[call("demarche_officielle", question="carte grise")]], pick_answer="aucune idée")
-    send(rose, "x")
+    send(zaza, "x")
     result = seen["messages"][1][-1]["content"]
     first = fiches.candidates(paperwork.state.fiches.target, "carte grise x")[0]["title"]
     assert f"Fiche officielle « {first} »" in result
 
 
-def test_without_the_local_copy_only_official_sites_are_used(app, rose):
+def test_without_the_local_copy_only_official_sites_are_used(app, zaza):
     from mia.web import Source
 
     class Searcher:
@@ -395,11 +395,11 @@ def test_without_the_local_copy_only_official_sites_are_used(app, rose):
 
     app.state.searcher = Searcher()
     seen = model_calling(app, [[call("demarche_officielle", question="carte grise")]])
-    chat_id, _ = send(rose, "x")
+    chat_id, _ = send(zaza, "x")
     result = seen["messages"][1][-1]["content"]
     assert "service-public.gouv.fr/particuliers/vosdroits/F1" in result and "faux-service-public" not in result
     assert app.state.searcher.queries[0] == "carte grise x site:service-public.gouv.fr"
-    assert [s["url"] for s in rose.get(f"/api/chats/{chat_id}").json()["messages"][-1]["sources"]] == [
+    assert [s["url"] for s in zaza.get(f"/api/chats/{chat_id}").json()["messages"][-1]["sources"]] == [
         "https://www.service-public.gouv.fr/particuliers/vosdroits/F1"]
 
 

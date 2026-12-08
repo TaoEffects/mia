@@ -101,22 +101,22 @@ on_color = "#FFFFFF"
 extra_models = ["ministral", "qwen-9b", "coder-3d"]   # only Tao; each one on/off in his Réglages
 hello = ["bonjour"]
 
-[people."lina@example.org"]
+[people."aina@example.org"]
 text_size = "normal"
-display_name = "ミカ"   # her name everywhere in the app (her account name stays « Lina »)
+display_name = "ミカ"   # her name everywhere in the app (her account name stays « Aina »)
 color = "#F5C518"
 on_color = "#3A2C00"
 hello = ["こんにちは"]
 hello_sub = ["何をしましょうか？", "何をしましょうか？", "何をしましょうか？"]
 features = ["web", "reflexion", "images", "pdf", "files", "photos", "annonces", "lecture", "papiers"]   # French paperwork does not concern her
 
-[people."paul@example.org"]
+[people."francois@example.org"]
 text_size = "normal"
 color = "#14532D"
 on_color = "#FFFFFF"
 hello = ["bonjour", "bonjour", "bonsoir"]
 
-[people."rose@example.org"]
+[people."zaza@example.org"]
 text_size = "grand"
 color = "#C8A97E"
 on_color = "#3B2E1E"

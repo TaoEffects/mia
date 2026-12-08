@@ -64,60 +64,60 @@ def test_plan():
 
 # ---------------------------------------------------------------- drawing in a conversation
 
-def test_a_drawing_is_kept_in_the_conversation_and_the_gallery(app, lina, tao):
-    chat = lina.post("/api/chats", json={}).json()
-    events = events_of(draw(lina, chat["id"], "un chat roux"))
+def test_a_drawing_is_kept_in_the_conversation_and_the_gallery(app, aina, tao):
+    chat = aina.post("/api/chats", json={}).json()
+    events = events_of(draw(aina, chat["id"], "un chat roux"))
     assert [e["type"] for e in events] == ["start", "status", "files", "done"]
     assert events[1] == {"type": "status", "code": "drawing"}
     drawn = events[2]["items"][0]
     assert drawn["drawn"] is True and drawn["mime"] == "image/png"
-    saved = lina.get(f"/api/chats/{chat['id']}").json()["messages"][-1]
+    saved = aina.get(f"/api/chats/{chat['id']}").json()["messages"][-1]
     assert saved["files"] == [drawn] and saved["prompt"] == "un chat roux" and saved["status"] == "done"
-    img = Image.open(io.BytesIO(lina.get(f"/api/files/{drawn['id']}").content))
+    img = Image.open(io.BytesIO(aina.get(f"/api/files/{drawn['id']}").content))
     assert img.size == (64, 64) and img.getpixel((0, 0)) == (90, 160, 220)  # the painter's image
-    gallery = lina.get("/api/files/drawings").json()
+    gallery = aina.get("/api/files/drawings").json()
     assert [g["id"] for g in gallery] == [drawn["id"]]
     assert tao.get("/api/files/drawings").json() == []  # each person their own
     assert tao.get(f"/api/files/{drawn['id']}").status_code == 404
 
 
-def test_changing_the_last_drawing(app, lina):
-    chat = lina.post("/api/chats", json={}).json()
-    draw(lina, chat["id"], "un chat roux")
-    events = events_of(draw(lina, chat["id"], "plus sombre"))
+def test_changing_the_last_drawing(app, aina):
+    chat = aina.post("/api/chats", json={}).json()
+    draw(aina, chat["id"], "un chat roux")
+    events = events_of(draw(aina, chat["id"], "plus sombre"))
     assert {"type": "status", "code": "retouching"} in events
     assert app.state.painter.calls[-1] == ("un chat roux Modification demandée : plus sombre", 1)
 
 
-def test_retouching_a_photo(app, lina):
-    photo = lina.post("/api/files", content=png_bytes((200, 0, 0)), headers={"Content-Type": "image/png", "X-File-Name": "moi.png"}).json()
-    chat = lina.post("/api/chats", json={}).json()
-    events = events_of(draw(lina, chat["id"], "avec une perruque bleue", [photo["id"]]))
+def test_retouching_a_photo(app, aina):
+    photo = aina.post("/api/files", content=png_bytes((200, 0, 0)), headers={"Content-Type": "image/png", "X-File-Name": "moi.png"}).json()
+    chat = aina.post("/api/chats", json={}).json()
+    events = events_of(draw(aina, chat["id"], "avec une perruque bleue", [photo["id"]]))
     assert {"type": "status", "code": "retouching"} in events and events[-1]["type"] == "done"
     prompt, refs = app.state.painter.calls[-1]
     assert prompt.startswith("Edit this photo: avec une perruque bleue.") and refs == 1
 
 
-def test_who_may_draw_and_what(app, rose, lina):
-    zchat = rose.post("/api/chats", json={}).json()
-    assert draw(rose, zchat["id"], "un chat").status_code == 403  # no images for Rose
-    doc = lina.post("/api/files", content=b"texte", headers={"Content-Type": "text/plain"}).json()
-    chat = lina.post("/api/chats", json={}).json()
-    assert draw(lina, chat["id"], "dessine ça", [doc["id"]]).status_code == 400  # documents are not drawn
+def test_who_may_draw_and_what(app, zaza, aina):
+    zchat = zaza.post("/api/chats", json={}).json()
+    assert draw(zaza, zchat["id"], "un chat").status_code == 403  # no images for Zaza
+    doc = aina.post("/api/files", content=b"texte", headers={"Content-Type": "text/plain"}).json()
+    chat = aina.post("/api/chats", json={}).json()
+    assert draw(aina, chat["id"], "dessine ça", [doc["id"]]).status_code == 400  # documents are not drawn
     assert app.state.painter.calls == []
 
 
-def test_a_failed_drawing_is_an_error_without_file(app, lina):
+def test_a_failed_drawing_is_an_error_without_file(app, aina):
     async def broken(prompt, refs, task_id=None):
         raise DrawError("sd-cli failed")
 
     app.state.painter.draw = broken
-    chat = lina.post("/api/chats", json={}).json()
-    events = events_of(draw(lina, chat["id"], "un chat"))
+    chat = aina.post("/api/chats", json={}).json()
+    events = events_of(draw(aina, chat["id"], "un chat"))
     assert events[-1] == {"type": "error", "message": images.error_message("image_failed", "ja"), "code": "image_failed"}
-    assert lina.get(f"/api/chats/{chat['id']}").json()["messages"][-1]["content"] == events[-1]["message"]
-    assert lina.get(f"/api/chats/{chat['id']}").json()["messages"][-1]["status"] == "error"
-    assert lina.get("/api/files/drawings").json() == []
+    assert aina.get(f"/api/chats/{chat['id']}").json()["messages"][-1]["content"] == events[-1]["message"]
+    assert aina.get(f"/api/chats/{chat['id']}").json()["messages"][-1]["status"] == "error"
+    assert aina.get("/api/files/drawings").json() == []
     assert not app.state.slot.busy
 
 
@@ -130,12 +130,12 @@ def test_stopping_keeps_the_slot_until_the_image_server_is_done(app):
 
     app.state.painter.draw = slow
     store = app.state.store
-    chat = store.create_chat("u-lina", "t")
+    chat = store.create_chat("u-aina", "t")
     store.add_message(chat["id"], id="q", parent_id=None, role="user", content="un chat")
 
     async def run():
         gate["done"] = asyncio.Event()
-        gen = draw_answer(app.state, chat["id"], "q", app.state.family.models["images"], "u-lina")
+        gen = draw_answer(app.state, chat["id"], "q", app.state.family.models["images"], "u-aina")
         assert json.loads((await anext(gen))[6:])["type"] == "start"
         assert json.loads((await anext(gen))[6:]) == {"type": "status", "code": "drawing"}
         pending = asyncio.ensure_future(anext(gen))  # waiting for the image server
@@ -151,16 +151,16 @@ def test_stopping_keeps_the_slot_until_the_image_server_is_done(app):
 
     assert asyncio.run(run()) is False
     assert store.messages_of(chat["id"])[-1]["status"] == "partial"
-    assert store.drawings_of("u-lina") == []  # the stopped drawing is dropped
+    assert store.drawings_of("u-aina") == []  # the stopped drawing is dropped
 
 
-def test_a_drawing_is_named_by_its_prompt_in_a_text_conversation(app, lina):
+def test_a_drawing_is_named_by_its_prompt_in_a_text_conversation(app, aina):
     seen = []
     real = app.state.backend.stream
     app.state.backend.stream = lambda m, model, o: seen.append(m) or real(m, model, o)
-    chat = lina.post("/api/chats", json={}).json()
-    draw(lina, chat["id"], "un chat roux")
-    lina.post(f"/api/chats/{chat['id']}/messages", json={"content": "c'est joli ?", "model": "mia-ou"})
+    chat = aina.post("/api/chats", json={}).json()
+    draw(aina, chat["id"], "un chat roux")
+    aina.post(f"/api/chats/{chat['id']}/messages", json={"content": "c'est joli ?", "model": "mia-ou"})
     assert seen[0][-2] == {"role": "assistant", "content": "\n\n[Mia がかいた絵：un chat roux]"}
 
 
@@ -232,11 +232,11 @@ def test_no_time_limit_without_confirmation(app, monkeypatch):
     app.state.painter = painter_for(server, monkeypatch)
     monkeypatch.setattr(images, "RESPONSE_PATIENCE", 0.2)
     store = app.state.store
-    chat = store.create_chat("u-lina", "t")
+    chat = store.create_chat("u-aina", "t")
     store.add_message(chat["id"], id="q", parent_id=None, role="user", content="un chat")
 
     async def run():
-        gen = draw_answer(app.state, chat["id"], "q", app.state.family.models["images"], "u-lina")
+        gen = draw_answer(app.state, chat["id"], "q", app.state.family.models["images"], "u-aina")
         events = [json.loads(e[6:]) async for e in gen]  # ends after RESPONSE_PATIENCE
         assert events[-1] == {"type": "error", "code": "image_timeout", "message": images.error_message("image_timeout", "fr")}
         await asyncio.sleep(0.2)
@@ -253,7 +253,7 @@ def test_no_time_limit_without_confirmation(app, monkeypatch):
 
     assert asyncio.run(run()) is False
     assert store.messages_of(chat["id"])[-1]["status"] == "error"
-    assert store.drawings_of("u-lina") == []
+    assert store.drawings_of("u-aina") == []
 
 
 def test_a_restarted_server_confirms_by_cancelling_again(monkeypatch):
@@ -277,11 +277,11 @@ def test_stopping_the_answer_leaves_the_slot_to_the_drawing(app, monkeypatch):
     server = ImageServer(state="running")
     app.state.painter = painter_for(server, monkeypatch)
     store = app.state.store
-    chat = store.create_chat("u-lina", "t")
+    chat = store.create_chat("u-aina", "t")
     store.add_message(chat["id"], id="q", parent_id=None, role="user", content="un chat")
 
     async def run():
-        gen = draw_answer(app.state, chat["id"], "q", app.state.family.models["images"], "u-lina")
+        gen = draw_answer(app.state, chat["id"], "q", app.state.family.models["images"], "u-aina")
         await anext(gen)  # start
         await anext(gen)  # drawing
         pending = asyncio.ensure_future(anext(gen))
@@ -370,7 +370,7 @@ def test_lifespan_waits_for_a_real_drawing_nobody_waits_for_any_more(app, monkey
     client = TestClient(app, headers={"X-Mia": "1"})
     client.__enter__()  # lifespan startup
     try:
-        assert client.post("/api/login", json={"login": "lina", "password": PEOPLE["lina"][4]}).status_code == 200
+        assert client.post("/api/login", json={"login": "aina", "password": PEOPLE["aina"][4]}).status_code == 200
         chat = client.post("/api/chats", json={}).json()
         r = draw(client, chat["id"], "un chat")  # ends after RESPONSE_PATIENCE, the drawing goes on
         assert started.is_set() and not finished.is_set() and events_of(r)[-1]["type"] == "error"
@@ -429,31 +429,31 @@ def drawn_size(client, events) -> tuple[int, int]:
         return img.size
 
 
-def test_a_retouch_in_1920x1080_comes_back_in_1920x1080(app, lina):
+def test_a_retouch_in_1920x1080_comes_back_in_1920x1080(app, aina):
     """Tao's case: a photo retouched « en 1920x1080 »."""
-    photo = lina.post("/api/files", content=png_bytes((200, 0, 0)), headers={"Content-Type": "image/png", "X-File-Name": "moi.png"}).json()
-    chat = lina.post("/api/chats", json={}).json()
-    events = events_of(draw(lina, chat["id"], "mets cette photo en style ghibli, en 1920x1080", [photo["id"]]))
+    photo = aina.post("/api/files", content=png_bytes((200, 0, 0)), headers={"Content-Type": "image/png", "X-File-Name": "moi.png"}).json()
+    chat = aina.post("/api/chats", json={}).json()
+    events = events_of(draw(aina, chat["id"], "mets cette photo en style ghibli, en 1920x1080", [photo["id"]]))
     assert events[-1]["type"] == "done"
     assert app.state.painter.sizes == [(1360, 768)]  # FLUX draws one megapixel in 16:9, not the photo's shape
-    assert drawn_size(lina, events) == (1920, 1080)
+    assert drawn_size(aina, events) == (1920, 1080)
 
 
-def test_without_a_size_nothing_changes(app, lina):
-    chat = lina.post("/api/chats", json={}).json()
-    events = events_of(draw(lina, chat["id"], "un chat roux"))
-    assert app.state.painter.sizes == [None] and drawn_size(lina, events) == (64, 64)  # what the image server gave
+def test_without_a_size_nothing_changes(app, aina):
+    chat = aina.post("/api/chats", json={}).json()
+    events = events_of(draw(aina, chat["id"], "un chat roux"))
+    assert app.state.painter.sizes == [None] and drawn_size(aina, events) == (64, 64)  # what the image server gave
 
 
-def test_changing_a_drawing_keeps_its_size(app, lina):
-    chat = lina.post("/api/chats", json={}).json()
-    draw(lina, chat["id"], "un chat roux en 1920x1080")
-    events = events_of(draw(lina, chat["id"], "plus sombre"))
-    assert app.state.painter.sizes == [(1360, 768), (1360, 768)] and drawn_size(lina, events) == (1920, 1080)
-    events = events_of(draw(lina, chat["id"], "ajoute une ligne horizontale"))  # what it shows, not a format
-    assert app.state.painter.sizes[-1] == (1360, 768) and drawn_size(lina, events) == (1920, 1080)
-    events = events_of(draw(lina, chat["id"], "maintenant en carré"))  # a new size wins
-    assert app.state.painter.sizes[-1] == (1024, 1024) and drawn_size(lina, events) == (1024, 1024)
+def test_changing_a_drawing_keeps_its_size(app, aina):
+    chat = aina.post("/api/chats", json={}).json()
+    draw(aina, chat["id"], "un chat roux en 1920x1080")
+    events = events_of(draw(aina, chat["id"], "plus sombre"))
+    assert app.state.painter.sizes == [(1360, 768), (1360, 768)] and drawn_size(aina, events) == (1920, 1080)
+    events = events_of(draw(aina, chat["id"], "ajoute une ligne horizontale"))  # what it shows, not a format
+    assert app.state.painter.sizes[-1] == (1360, 768) and drawn_size(aina, events) == (1920, 1080)
+    events = events_of(draw(aina, chat["id"], "maintenant en carré"))  # a new size wins
+    assert app.state.painter.sizes[-1] == (1024, 1024) and drawn_size(aina, events) == (1024, 1024)
 
 
 def test_the_painter_sends_the_size_asked():
@@ -468,3 +468,55 @@ def test_the_painter_sends_the_size_asked():
     assert (seen["width"], seen["height"]) == (1360, 768)
     asyncio.run(p.draw("x", [], "t2"))
     assert (seen["width"], seen["height"]) == (1024, 1024)  # unchanged without a size
+
+
+def test_stopping_the_server_cancels_agent_jobs_as_interrupted(app):
+    """Shutting down cancels running Mia.gent jobs promptly (marked interrupted), while still waiting for active drawings."""
+    from mia.main import finish_background_work
+
+    p = app.state.agent_store.create("aina", "Shutdown test")
+    job = app.state.agent_store.start("aina", p["id"], "Long research", "mock", reflection=False)
+
+    async def run():
+        gate = asyncio.Event()
+        agent_started = asyncio.Event()
+
+        async def drawing():
+            try:
+                await gate.wait()
+            finally:
+                app.state.slot.release()
+
+        async def slow_agent(job_arg, owner_arg, model_arg):
+            agent_started.set()
+            try:
+                await asyncio.sleep(60)
+            except asyncio.CancelledError:
+                if job_arg["id"] in app.state.agent_runner._shutting_down:
+                    app.state.agent_store.update_job(
+                        job_arg["id"],
+                        state="interrupted",
+                        error="Serveur redémarré pendant la tâche. Les fichiers sont conservés.",
+                    )
+                raise
+
+        app.state.agent_runner.run = slow_agent
+        await app.state.slot.acquire()
+        draw_task = asyncio.create_task(drawing())
+        app.state.tasks.add(draw_task)
+        draw_task.add_done_callback(app.state.tasks.discard)
+
+        app.state.agent_runner.launch(job, "aina", object())
+        await agent_started.wait()
+
+        stopping = asyncio.create_task(finish_background_work(app))
+        await asyncio.sleep(0.05)
+        assert not stopping.done() and app.state.slot.busy  # still waits for active GPU drawing
+        gate.set()
+        await asyncio.wait_for(stopping, timeout=1.0)
+        return app.state.agent_store.job(job["id"])
+
+    saved = asyncio.run(run())
+    assert saved["state"] == "interrupted"
+    assert "Serveur redémarré" in (saved.get("error") or "")
+    assert app.state.slot.busy is False

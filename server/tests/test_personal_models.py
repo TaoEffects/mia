@@ -97,27 +97,28 @@ def test_private_text_added_only_to_its_model_without_template_substitution(tmp_
     assert SECRET.strip() not in repr(model)
 
 
-def test_http_privacy_rights_and_generation_only_for_selected_model(tmp_path, app, tao, lina, caplog):
+def test_http_privacy_rights_and_generation_only_for_selected_model(tmp_path, app, tao, aina, caplog):
     app.state.family = family(tmp_path)
+    assert tao.put('/api/settings', json={'extra_models': {'personal': True}}).status_code == 200
     seen = []
     original = app.state.backend.stream
     def capture(messages, model, options):
         seen.append((copy.deepcopy(messages), model.id, options.copy()))
         return original(messages, model, options)
     app.state.backend.stream = capture
-    for client in [tao, lina]:
+    for client in [tao, aina]:
         for path in ['/api/me', '/api/settings', '/api/models']:
             response = client.get(path)
             assert response.status_code == 200
             assert 'FICTIONAL-PRIVATE' not in response.text and 'garden.md' not in response.text
             assert 'personal_prompt' not in response.text and 'prompt_file' not in response.text
     assert 'personal' in [m['id'] for m in tao.get('/api/models').json()]
-    assert 'personal' not in lina.get('/api/settings').text
-    assert lina.put('/api/settings', json={'model': 'personal'}).status_code == 403
-    assert lina.put('/api/settings', json={'extra_models': {'personal': True}}).status_code == 403
-    assert lina.post('/api/models/personal/load').status_code == 404
-    chat = lina.post('/api/chats', json={}).json()['id']
-    assert lina.post(f'/api/chats/{chat}/messages', json={'content': 'hello', 'model': 'personal'}).status_code == 403
+    assert 'personal' not in aina.get('/api/settings').text
+    assert aina.put('/api/settings', json={'model': 'personal'}).status_code == 403
+    assert aina.put('/api/settings', json={'extra_models': {'personal': True}}).status_code == 403
+    assert aina.post('/api/models/personal/load').status_code == 404
+    chat = aina.post('/api/chats', json={}).json()['id']
+    assert aina.post(f'/api/chats/{chat}/messages', json={'content': 'hello', 'model': 'personal'}).status_code == 403
     chat = tao.post('/api/chats', json={}).json()['id']
     for model in ['personal', 'mao']:
         response = tao.post(f'/api/chats/{chat}/messages', json={'content': 'hello', 'model': model})
@@ -134,6 +135,7 @@ def test_http_privacy_rights_and_generation_only_for_selected_model(tmp_path, ap
 
 def test_backend_exception_does_not_echo_private_prompt(tmp_path, app, tao, caplog):
     app.state.family = family(tmp_path)
+    assert tao.put('/api/settings', json={'extra_models': {'personal': True}}).status_code == 200
     async def broken(*args):
         raise RuntimeError(SECRET)
         yield Piece('text', '')

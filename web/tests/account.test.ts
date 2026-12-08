@@ -6,12 +6,12 @@ import { test } from 'node:test';
 const source = (name: string) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8');
 
 test('model alignment uses equal-height centered boxes and cap trimming with a real Newsreader fallback', () => {
-	const css = source('lib/ModelSheet.svelte');
-	assert.match(css, /\.current\s*\{[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;/s);
-	assert.match(css, /\.model-box,\s*\.name-box\s*\{[^}]*align-items:\s*center;[^}]*height:\s*1\.2em;/s);
+	const css = source('lib/ModelSheet.svelte') + source('lib/BarName.svelte') + source('app.css');
+	assert.match(css, /button\.bar-button\s*\{[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;/s);
+	assert.match(css, /\.name-box\s*\{[^}]*align-items:\s*center;[^}]*height:\s*1\.2em;/s);
 	assert.match(css, /\.name\s*\{[^}]*line-height:\s*1;[^}]*text-box:\s*trim-both cap alphabetic;/s);
 	assert.match(css, /@supports not \(text-box: trim-both cap alphabetic\)/);
-	assert.doesNotMatch(css.match(/\.name\s*\{[^}]*\}/s)![0], /transform|padding/);
+	assert.doesNotMatch(css.match(/\.name\s*\{[^}]*\}/s)![0], /transform|padding-top/);
 
 	// Read untransformed head, hhea and OS/2 directly from the shipped WOFF2. Brotli is built into Node.
 	const font = readFileSync(new URL('../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-opsz-normal.woff2', import.meta.url));
@@ -45,7 +45,9 @@ test('display names preserve case, configured greetings remain, and forced chang
 	const drawer = source('lib/Drawer.svelte');
 	assert.match(drawer, /class="who">\{user.display_name \|\| user.name\}/);
 	const chat = source('lib/Chat.svelte');
-	assert.match(chat, /const welcome = \$derived\(pickLine\(user.hello\) \|\| t.greeting/);
+	// the person's own welcome (Réglages) first, then famille.toml's, then the usual greeting
+	assert.match(chat, /const helloLines = \$derived\(settings\?\.hello \?\? user\.hello\)/);
+	assert.match(chat, /const welcome = \$derived\(pickLine\(helloLines\) \|\| t.greeting/);
 	const app = source('App.svelte');
 	assert.match(app, /\{#if user.must_change_password\}[\s\S]*<AccountSettings[^>]*forced[\s\S]*\{:else\}\s*<Chat/);
 	const settings = source('lib/SettingsPanel.svelte');

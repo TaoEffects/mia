@@ -17,7 +17,7 @@ const response = (body: string, options = {}) => {
 test('only exact same-origin, GET, query-free shell files can enter the cache', () => {
 	for (const path of shell) assert.equal(shouldCacheRequest(request(path), origin, shell), true);
 	for (const path of ['/api', '/api/chats', '/api/files/private.png', '/assets/private.pdf', '/photos/private.png',
-		'/conversations.json', '/', '/index.html', '/icons/mia-192.png?person=lina',
+		'/conversations.json', '/', '/index.html', '/icons/mia-192.png?person=aina',
 		'https://other.example/icons/mia-192.png', 'http://mia.example/icons/mia-192.png',
 		'https://mia.example:444/icons/mia-192.png']) {
 		assert.equal(shouldCacheRequest(request(path), origin, shell), false, path);

@@ -58,12 +58,12 @@ def test_connection_failure_is_unavailable():
     assert exc.value.code == 'image_unavailable'
 
 
-@pytest.mark.parametrize('login,lang', [('tao', 'fr'), ('lina', 'ja')])
-def test_localized_image_failure_is_saved(app, tao, lina, login, lang):
+@pytest.mark.parametrize('login,lang', [('tao', 'fr'), ('aina', 'ja')])
+def test_localized_image_failure_is_saved(app, tao, aina, login, lang):
     async def broken(*args, **kwargs):
         raise DrawError('private technical error', 'image_unavailable')
     app.state.painter.draw = broken
-    client = tao if login == 'tao' else lina
+    client = tao if login == 'tao' else aina
     cid = client.post('/api/chats', json={}).json()['id']
     result = events(client.post(f'/api/chats/{cid}/messages', json={'model': 'images', 'content': 'un chat'}))
     assert result[-1] == {'type': 'error', 'code': 'image_unavailable', 'message': images.error_message('image_unavailable', lang)}
@@ -99,3 +99,19 @@ def test_real_48_megapixel_jpeg_is_accepted(tao):
         img.save(out, 'JPEG')
     r = tao.post('/api/files', content=out.getvalue(), headers={'Content-Type': 'image/jpeg'})
     assert r.status_code == 200 and r.json()['kind'] == 'photo'
+
+
+@pytest.mark.parametrize('route,method', [('/api/files', 'POST'), ('/api/settings/photo', 'PUT')])
+def test_iphone_mpf_jpeg_is_a_valid_photo(tao, route, method):
+    out = io.BytesIO()
+    Image.new('RGB', (120, 80), 'blue').save(
+        out, 'MPO', save_all=True, append_images=[Image.new('RGB', (60, 40), 'gray')])
+    data = out.getvalue()
+    with Image.open(io.BytesIO(data)) as photo:
+        assert photo.format == 'MPO' and photo.n_frames == 2
+    response = tao.request(method, route, content=data, headers={'Content-Type': 'image/jpeg'})
+    assert response.status_code == 200
+    # Allowing MPO as JPEG must not admit a PNG pretending to be JPEG.
+    png = io.BytesIO()
+    Image.new('RGB', (12, 8)).save(png, 'PNG')
+    assert tao.request(method, route, content=png.getvalue(), headers={'Content-Type': 'image/jpeg'}).status_code == 400

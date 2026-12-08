@@ -8,6 +8,8 @@ from pathlib import Path
 FEATURES = ("web", "reflexion", "images", "pdf", "devis", "mail", "files", "photos", "demarches", "annonces", "lecture", "papiers")
 TEXT_SIZES = ("normal", "grand", "tres-grand")
 WEB_MODES = ("button", "auto")
+# The router preset that runs mia.gent and the Blender scenes by default (Qwen4 since 4/12; Gemma 4 12B before).
+DEFAULT_ENGINE = "qwen4-35b-a3b"
 NEUTRAL = {"color": "#8B5CF6", "on_color": "#FFFFFF"}  # someone not in the file
 
 
@@ -101,7 +103,7 @@ class Family:
                         display_name=p.get("display_name", ""), hello=tuple(p.get("hello", ())),
                         hello_sub=tuple(p.get("hello_sub", ())), text_size=get("text_size", "normal"),
                         features=tuple(get("features")), models=tuple(get("models")),
-                        extra_models=tuple(p.get("extra_models", ())), web_mode=get("web_mode", "button"))
+                        extra_models=tuple(get("extra_models")), web_mode=get("web_mode", "button"))
         for f in person.features:
             if f not in FEATURES:
                 raise ValueError(f"{who}: unknown feature {f!r}")

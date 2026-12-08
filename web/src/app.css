@@ -7,7 +7,8 @@
 :root {
 	/* Bottom elements follow the screen's own rounded corners (concentric, as in iOS 26): the same gap at the
 	   sides and the bottom, and a corner = the screen's corner minus that gap. Tuned on Tao's iPhone Air (home
-	   indicator inset 34 pt, screen corner ~62 pt). Sheet bottom corners are square without an inset (SE, desktop). */
+   indicator inset 34 pt, screen corner ~62 pt). Sheet bottom corners are square without an inset on mobile (SE);
+   desktop windows use their own radius. */
 	--screen-corner: calc(env(safe-area-inset-bottom) * 1.82);
 	--edge: max(0.5rem, calc(env(safe-area-inset-bottom) - 1.1rem));
 	--corner: max(1.8rem, calc(env(safe-area-inset-bottom) * 1.35));
@@ -20,6 +21,15 @@
 	--box-corner: 1.85rem;
 	--dock-edge: max(0.5rem, calc(env(safe-area-inset-bottom) * 1.82 - var(--box-corner)));
 	--side-gap: max(0.75rem, calc(var(--dock-edge) - 0.75rem)); /* a little wider than concentric (Tao, 06/11) */
+	--kb: 0px;
+	--composer-bottom: var(--dock-edge);
+	--lift: 0px; /* how far the keyboard pushes the input box up (moved with transform only) */
+	/* close to the iPhone keyboard's own slide, so the input box rides on it instead of chasing it (Tao, 15/11) */
+	--keyboard-curve: cubic-bezier(.32, .72, 0, 1);
+	--keyboard-time: .38s;
+	--topbar-top: calc(env(safe-area-inset-top) + 0.8rem);
+	--topbar-height: 3.1rem;
+	--sheet-top: calc(var(--topbar-top) + var(--topbar-height) + 0.65rem);
 	--accent: #8b5cf6;
 	--fill: var(--accent);
 	--on-fill: #fff;
@@ -119,28 +129,27 @@ html {
 	min-height: 100%;
 	/* Paint the same paper and light across the full canvas, even if iOS shortens the viewport. */
 	min-height: max(100%, var(--screen-h, 100dvh), 100lvh);
+	/* the grain is a small still image (11/11): the live SVG noise filter of a fixed full-screen layer was
+	   repainted by the old MacBook 12 at every scroll */
 	background:
+		url('/grain.png'),
 		radial-gradient(120% 60% at 50% -10%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 60%),
 		var(--paper);
 }
 body {
 	background: transparent;
 }
-@media (min-width: 1000px) {
-	html { background: var(--paper); }
+html[data-login-scroll] {
+	overflow-y: auto;
+	scroll-padding-top: calc(env(safe-area-inset-top) + .75rem);
 }
-body::before {
-	content: '';
-	position: fixed;
-	top: 0;
-	left: 0;
-	right: 0;
-	height: var(--screen-h, 100dvh);
-	height: max(var(--screen-h, 100dvh), 100lvh);
-	pointer-events: none;
-	z-index: 0;
-	opacity: var(--grain-opacity);
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+html[data-login-scroll] body { overflow: visible; }
+@media (min-width: 1000px) {
+	:root {
+		--sheet-corner: 1.8rem;
+		--tab-corner: calc(var(--sheet-corner) - var(--tab-edge));
+	}
+	html { background: var(--paper); }
 }
 #app {
 	position: relative;
@@ -151,8 +160,8 @@ body::before {
 /* ------------------------------------------------------------------ building blocks */
 .glass {
 	background: var(--glass);
-	-webkit-backdrop-filter: blur(24px) saturate(1.8);
-	backdrop-filter: blur(24px) saturate(1.8);
+	-webkit-backdrop-filter: blur(14px) saturate(1.4);
+	backdrop-filter: blur(14px) saturate(1.4);
 	border: 0.5px solid var(--glass-line);
 	box-shadow: var(--glass-shadow);
 }
@@ -180,6 +189,41 @@ button:active:not(:disabled) {
 button:disabled {
 	cursor: default;
 	opacity: 0.45;
+}
+textarea.composer-input {
+	display:block;
+	width:100%;
+	resize:none;
+	border:0;
+	outline:0;
+	background:none;
+	color:var(--ink);
+	font:inherit;
+	font-size:1.05rem;
+	line-height:1.4;
+	padding:.45rem .6rem .6rem;
+	max-height:min(200px,max(2.5rem,calc((var(--screen-h,100dvh) - var(--kb)) * .28)));
+}
+textarea.composer-input::placeholder { color:var(--ink-3); }
+/* Shared top-bar controls: model selection and workspace title use the same metrics. */
+button.bar-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: .45rem;
+	font-size: min(1.2rem, 20.4px);
+	line-height: 1.2;
+	padding: .45rem .8rem;
+	border-radius: 1.2rem;
+	max-width: 100%;
+}
+button.bar-button:active { background:var(--tint); }
+@media(max-width:400px) {
+	button.bar-button { --bar-model-icon:1em; font-size:min(1.15rem,clamp(16px,5vw,19.55px)); gap:min(.25rem,4.25px); padding-inline:min(.3rem,5.1px); }
+}
+@media(min-width:1000px) { button.bar-button { padding:.2rem .65rem; } }
+@media(max-width:999px) {
+	:root[data-keyboard] { --composer-bottom:max(var(--dock-edge),calc(var(--kb) + .5rem)); --lift:max(0px,calc(var(--kb) + .5rem - var(--dock-edge))); }
 }
 button.round {
 	display: inline-grid;
@@ -290,4 +334,96 @@ body {
 /* A smaller inherited label must never trigger Safari's automatic focus zoom. */
 input, textarea, select {
 	font-size: max(16px, 1rem) !important;
+}
+
+/* Light enough for an old laptop (Tao's MacBook 12, 11/11): only what really floats over moving content (the top
+   bar, the buttons over photos) is frosted. The big surfaces are almost opaque anyway (--glass-strong): blurring
+   what is behind them cost a lot of GPU for nothing visible. */
+.sheet.glass,
+.composer.glass,
+.side-pane.glass,
+.tabs.glass,
+.mobile-tabs.glass,
+.card.glass,
+.update.glass {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+	background: var(--glass-solid);
+}
+:root { --glass-solid: rgb(250 247 240 / 0.97); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --glass-solid: rgb(36 32 26 / 0.97); } }
+:root[data-theme='dark'] { --glass-solid: rgb(36 32 26 / 0.97); }
+
+/* ------------------------------------------------------------------ PC : verre liquide sur papier vivant (refonte
+   PC du 05/12, maquette validée par Tao). Rien de ceci ne change le téléphone : tout est sous min-width 1000px ou
+   dans des éléments qui n'existent que sur PC. */
+@property --mia-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes mia-swirl { to { --mia-a: 360deg; } }
+:root {
+	--warm: #e8955a; /* the apricot of the paper, for the shapes */
+	--liquid: rgb(255 252 246 / .52);
+	--liquid-strong: rgb(255 252 246 / .76);
+	--rim-hi: rgb(255 255 255 / .95);
+	--rim-lo: rgb(255 255 255 / .18);
+	--rim-mid: rgb(255 255 255 / .55);
+	--liquid-shadow: 0 1px 1px rgb(70 45 15 / .06), 0 18px 40px -22px rgb(70 45 15 / .42);
+	--lens: rgb(255 255 255 / .62);
+	--lens-shadow: 0 1px 2px rgb(70 45 15 / .12), inset 0 1px 0 rgb(255 255 255 / .9), inset 0 -1px 1px rgb(70 45 15 / .06);
+	--hover-lens: rgb(255 255 255 / .32);
+	--blob-a: .34;
+	--blob-b: .3;
+	--spring-soft: cubic-bezier(.34, 1.36, .64, 1);
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		--liquid: rgb(38 32 26 / .42);
+		--liquid-strong: rgb(38 32 26 / .68);
+		--rim-hi: rgb(255 244 228 / .42);
+		--rim-lo: rgb(255 244 228 / .05);
+		--rim-mid: rgb(255 244 228 / .16);
+		--liquid-shadow: 0 1px 1px rgb(0 0 0 / .25), 0 24px 50px -24px rgb(0 0 0 / .75);
+		--lens: rgb(255 244 228 / .1);
+		--lens-shadow: 0 1px 2px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 244 228 / .22), inset 0 -1px 1px rgb(0 0 0 / .25);
+		--hover-lens: rgb(255 244 228 / .05);
+		--blob-a: .3;
+		--blob-b: .26;
+	}
+}
+:root[data-theme="dark"] {
+	--liquid: rgb(38 32 26 / .42);
+	--liquid-strong: rgb(38 32 26 / .68);
+	--rim-hi: rgb(255 244 228 / .42);
+	--rim-lo: rgb(255 244 228 / .05);
+	--rim-mid: rgb(255 244 228 / .16);
+	--liquid-shadow: 0 1px 1px rgb(0 0 0 / .25), 0 24px 50px -24px rgb(0 0 0 / .75);
+	--lens: rgb(255 244 228 / .1);
+	--lens-shadow: 0 1px 2px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 244 228 / .22), inset 0 -1px 1px rgb(0 0 0 / .25);
+	--hover-lens: rgb(255 244 228 / .05);
+	--blob-a: .3;
+	--blob-b: .26;
+}
+@media (min-width: 1000px) {
+	/* frosted for real (the phone keeps its almost opaque surfaces), with a rim of light instead of a border */
+	.liquid,
+	.sheet.glass.liquid,
+	.composer.glass.liquid {
+		background: var(--liquid);
+		-webkit-backdrop-filter: blur(28px) saturate(1.8);
+		backdrop-filter: blur(28px) saturate(1.8);
+		border-color: transparent;
+		box-shadow: var(--liquid-shadow);
+	}
+	/* the rim of light: inset shadows rather than a masked gradient ring (Safari dropped the masked ring, or its
+	   rounded corners, once an animation ended: Tao, 05/12, « les bords se coupent net ») */
+	.liquid::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		border-radius: inherit;
+		pointer-events: none;
+		box-shadow: inset 0 1px 0 var(--rim-hi), inset 0 0 0 1px var(--rim-lo), inset 0 -1px 0 var(--rim-mid);
+	}
+	.lens { background: var(--lens); box-shadow: var(--lens-shadow); }
+	html[data-reduced-motion="true"] .liquid { -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 }

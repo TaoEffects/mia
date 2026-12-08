@@ -21,7 +21,7 @@ def make_app(tmp_path, load_delay=0.0, delay=0.0):
     app = create_app(Settings(family_path=Path(__file__).with_name("famille.test.toml"), login_domain="example.org", db_path=tmp_path / "mia.db", fake_delay=delay, fake_load_delay=load_delay))
     from conftest import FakeSearcher
     app.state.searcher = FakeSearcher()
-    for login in ("lina", "tao"):
+    for login in ("aina", "tao"):
         app.state.store.upsert_user(id=f"u-{login}", email=f"{login}@example.org", name=login, role="user",
                                     password_hash=bcrypt.hashpw(b"x", bcrypt.gensalt(4)).decode())
     return app
@@ -53,14 +53,14 @@ def test_store_applies_concurrent_changes_one_after_the_other(tmp_path):
         def change(stored):
             time.sleep(0.1)  # both would read the old version without the lock
             return {**stored, key: True}
-        return lambda: store.update_settings("u-lina", change)
+        return lambda: store.update_settings("u-aina", change)
 
     threads = [threading.Thread(target=slow(k)) for k in ("a", "b")]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
-    assert store.get_settings("u-lina") == {"a": True, "b": True}
+    assert store.get_settings("u-aina") == {"a": True, "b": True}
 
 
 def test_two_switches_at_the_same_time_are_both_kept(tmp_path, monkeypatch):
@@ -74,7 +74,7 @@ def test_two_switches_at_the_same_time_are_both_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(settings_module, "apply", slow_apply)
 
     async def run():
-        c = await client(app, "lina")
+        c = await client(app, "aina")
         r1, r2 = await asyncio.gather(c.put("/api/settings", json={"features": {"web": False}}),
                                       c.put("/api/settings", json={"features": {"images": False}}))
         assert r1.status_code == r2.status_code == 200
@@ -95,7 +95,7 @@ def test_two_quick_choices_never_load_two_models_at_once(tmp_path):
     backend = app.state.backend
 
     async def run():
-        c = await client(app, "lina")
+        c = await client(app, "aina")
         assert (await c.post("/api/models/mia-ou/load")).json() == {"state": "loading"}
         assert (await c.post("/api/models/mao/load")).json() == {"state": "waiting"}  # the GPU is busy
         s = await states(c)
@@ -115,8 +115,8 @@ def test_no_preload_while_an_answer_is_being_written(tmp_path):
     store, family = app.state.store, app.state.family
 
     async def run():
-        c = await client(app, "tao")  # another person must never interrupt Lina's response
-        chat = store.create_chat("u-lina", "t")
+        c = await client(app, "tao")  # another person must never interrupt Aina's response
+        chat = store.create_chat("u-aina", "t")
         store.add_message(chat["id"], id="q", parent_id=None, role="user", content="un deux trois quatre")
         gen = answer(app.state, chat["id"], "q", family.models["mia-ou"], {})
         kinds = [json.loads((await anext(gen))[6:])["type"] for _ in range(3)]  # start, waking, first word
@@ -135,7 +135,7 @@ def test_preload_then_a_message_with_another_model(tmp_path):
     app = make_app(tmp_path, load_delay=0.15)
 
     async def run():
-        c = await client(app, "lina")
+        c = await client(app, "aina")
         chat = (await c.post("/api/chats", json={})).json()
         assert (await c.post("/api/models/mao/load")).json() == {"state": "loading"}
         r = await c.post(f"/api/chats/{chat['id']}/messages", json={"content": "x", "model": "mia-ou"})
@@ -158,7 +158,7 @@ def test_a_failed_preload_frees_the_slot(tmp_path):
     app.state.backend.load = broken
 
     async def run():
-        c = await client(app, "lina")
+        c = await client(app, "aina")
         await c.post("/api/models/mao/load")
         for _ in range(100):
             if not app.state.slot.busy:
@@ -175,7 +175,7 @@ def test_preload_shows_waiting_then_loading(tmp_path):
     app.state.backend.busy_elsewhere = 0.3
 
     async def run():
-        c = await client(app, "lina")
+        c = await client(app, "aina")
         assert (await c.post("/api/models/mao/load")).json() == {"state": "loading"}
         seen = []
         for _ in range(200):

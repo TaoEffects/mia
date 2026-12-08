@@ -6,41 +6,41 @@ from mia.auth import COOKIE
 
 def test_first_name_signs_in(app):
     c = TestClient(app, headers={"X-Mia": "1"})
-    r = c.post("/api/login", json={"login": "  Rose ", "password": "mdp-de-test-rose"})
+    r = c.post("/api/login", json={"login": "  Zaza ", "password": "mdp-de-test-zaza"})
     assert r.status_code == 200
-    assert r.json() == {"id": "u-rose", "name": "Rose", "email": "rose@example.org", "role": "user", "locale": "fr-FR",
-                        "color": "#C8A97E", "fill": "#C8A97E", "on_color": "#3B2E1E", "display_name": "Rose", "hello": [], "hello_sub": [], "text_size": "grand", "theme": "auto", "nickname": "",
+    assert r.json() == {"id": "u-zaza", "name": "Zaza", "email": "zaza@example.org", "role": "user", "locale": "fr-FR",
+                        "color": "#C8A97E", "fill": "#C8A97E", "on_color": "#3B2E1E", "display_name": "Zaza", "hello": [], "hello_sub": [], "text_size": "grand", "theme": "auto", "nickname": "",
                         "avatar": "", "copy_buttons": False, "reduced_motion": False, "must_change_password": False}
     cookie = r.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=lax" in cookie and "secure" not in cookie
-    assert c.get("/api/me").json()["id"] == "u-rose"
+    assert c.get("/api/me").json()["id"] == "u-zaza"
 
 
 def test_wrong_password_and_unknown_name(app):
     c = TestClient(app, headers={"X-Mia": "1"})
-    assert c.post("/api/login", json={"login": "rose", "password": "non"}).status_code == 401
+    assert c.post("/api/login", json={"login": "zaza", "password": "non"}).status_code == 401
     assert c.post("/api/login", json={"login": "personne", "password": "non"}).status_code == 401
     assert c.get("/api/me").status_code == 401
 
 
-def test_cookie_value_is_not_stored(app, rose):
-    token = rose.cookies[COOKIE]
+def test_cookie_value_is_not_stored(app, zaza):
+    token = zaza.cookies[COOKIE]
     with app.state.store.connect() as db:
         stored = [r[0] for r in db.execute("select token_hash from sessions")]
     assert stored and token not in stored
 
 
-def test_logout_ends_the_session(app, rose):
-    token = rose.cookies[COOKIE]
-    assert rose.post("/api/logout").status_code == 200
+def test_logout_ends_the_session(app, zaza):
+    token = zaza.cookies[COOKIE]
+    assert zaza.post("/api/logout").status_code == 200
     replay = TestClient(app, headers={"X-Mia": "1"}, cookies={COOKIE: token})
     assert replay.get("/api/me").status_code == 401
 
 
-def test_changes_need_the_x_mia_header(app, rose):
-    bare = TestClient(app, cookies={COOKIE: rose.cookies[COOKIE]})
+def test_changes_need_the_x_mia_header(app, zaza):
+    bare = TestClient(app, cookies={COOKIE: zaza.cookies[COOKIE]})
     assert bare.post("/api/chats", json={}).status_code == 403
-    assert bare.post("/api/login", json={"login": "rose", "password": "mdp-de-test-rose"}).status_code == 403
+    assert bare.post("/api/login", json={"login": "zaza", "password": "mdp-de-test-zaza"}).status_code == 403
     assert bare.get("/api/me").status_code == 200  # reading is fine
 
 

@@ -13,8 +13,8 @@ CHANGE = {"current_password": PEOPLE["tao"][4], "password": "nouveau-test-123", 
     ("get", "/api/admin/accounts", None), ("post", "/api/admin/accounts", NEW),
     ("put", "/api/admin/accounts/u-tao/active", {"active": False}),
     ("put", "/api/admin/accounts/u-tao/active", {"active": True})])
-def test_admin_only(rose, lina, app, method, path, body):
-    for client, status in [(rose, 403), (lina, 403), (TestClient(app, headers={"X-Mia": "1"}), 401)]:
+def test_admin_only(zaza, aina, app, method, path, body):
+    for client, status in [(zaza, 403), (aina, 403), (TestClient(app, headers={"X-Mia": "1"}), 401)]:
         assert client.request(method, path, **({} if body is None else {"json": body})).status_code == status
 
 
@@ -82,31 +82,31 @@ def test_invalid_names(tao, name):
     assert tao.put("/api/account/name", json={"display_name": name}).status_code == 422
 
 
-def test_display_name_and_hello_unchanged(lina, tao):
-    before = lina.get("/api/me").json()
+def test_display_name_and_hello_unchanged(aina, tao):
+    before = aina.get("/api/me").json()
     assert before["display_name"] == "ミカ"
-    assert lina.put("/api/account/name", json={"display_name": "里奈"}).status_code == 200
-    user = lina.get("/api/me").json()
-    assert user["display_name"] == "里奈" and user["name"] == "Lina" and user["email"] == before["email"]
+    assert aina.put("/api/account/name", json={"display_name": "愛菜"}).status_code == 200
+    user = aina.get("/api/me").json()
+    assert user["display_name"] == "愛菜" and user["name"] == "Aina" and user["email"] == before["email"]
     assert user["hello"] == before["hello"]
     listed = tao.get("/api/admin/accounts").json()
-    assert next(a for a in listed if a["id"] == "u-lina")["display_name"] == "里奈"
-    assert tao.put("/api/account/name", json={"display_name": "Paul"}).json()["display_name"] == "Paul"
+    assert next(a for a in listed if a["id"] == "u-aina")["display_name"] == "愛菜"
+    assert tao.put("/api/account/name", json={"display_name": "François"}).json()["display_name"] == "François"
 
 
-def test_disable_reactivate_self_and_admin_guard(tao, rose, app):
+def test_disable_reactivate_self_and_admin_guard(tao, zaza, app):
     listed = tao.get("/api/admin/accounts").json()
-    assert all(a["last_login"] for a in listed if a["id"] in ("u-tao", "u-rose"))
-    assert tao.put("/api/admin/accounts/u-rose/active", json={"active": False}).status_code == 200
-    assert rose.get("/api/me").status_code == 401
+    assert all(a["last_login"] for a in listed if a["id"] in ("u-tao", "u-zaza"))
+    assert tao.put("/api/admin/accounts/u-zaza/active", json={"active": False}).status_code == 200
+    assert zaza.get("/api/me").status_code == 401
     client = TestClient(app, headers={"X-Mia": "1"})
-    assert client.post("/api/login", json={"login": "rose", "password": PEOPLE["rose"][4]}).status_code == 401
+    assert client.post("/api/login", json={"login": "zaza", "password": PEOPLE["zaza"][4]}).status_code == 401
     assert tao.put("/api/admin/accounts/u-tao/active", json={"active": False}).status_code == 409
     assert tao.put("/api/admin/accounts/absent/active", json={"active": False}).status_code == 404
-    assert tao.put("/api/admin/accounts/u-rose/active", json={"active": True}).status_code == 200
-    assert rose.get("/api/me").status_code == 401
-    assert app.state.store.user_by_email("rose@example.org") is not None
-    assert client.post("/api/login", json={"login": "rose", "password": PEOPLE["rose"][4]}).status_code == 200
+    assert tao.put("/api/admin/accounts/u-zaza/active", json={"active": True}).status_code == 200
+    assert zaza.get("/api/me").status_code == 401
+    assert app.state.store.user_by_email("zaza@example.org") is not None
+    assert client.post("/api/login", json={"login": "zaza", "password": PEOPLE["zaza"][4]}).status_code == 200
 
 @pytest.mark.parametrize("patch", [{"locale": "en"}, {"login": "person@mail.invalid"}, {"login": "\n"},
     {"display_name": "bad\x00name"}, {"password": "", "confirmation": ""}, {"confirmation": "different"}, {"role": "admin"}])
@@ -127,18 +127,18 @@ def test_password_change_detects_race(tao, app, monkeypatch):
 
 @pytest.mark.parametrize("method,path,body", [
     ("post", "/api/account/password", CHANGE), ("put", "/api/account/name", {"display_name": "Tao"}),
-    ("post", "/api/admin/accounts", NEW), ("put", "/api/admin/accounts/u-rose/active", {"active": False})])
+    ("post", "/api/admin/accounts", NEW), ("put", "/api/admin/accounts/u-zaza/active", {"active": False})])
 def test_account_mutations_need_csrf_header(tao, app, method, path, body):
     bare = TestClient(app, cookies={COOKIE: tao.cookies.get(COOKIE)})
     assert bare.request(method, path, json=body).status_code == 403
 
 
-def test_disable_preserves_conversations(tao, rose):
-    chat = rose.post("/api/chats", json={}).json()["id"]
-    assert tao.put("/api/admin/accounts/u-rose/active", json={"active": False}).status_code == 200
-    assert tao.put("/api/admin/accounts/u-rose/active", json={"active": True}).status_code == 200
-    assert rose.post("/api/login", json={"login": "rose", "password": PEOPLE["rose"][4]}).status_code == 200
-    assert rose.get(f"/api/chats/{chat}").status_code == 200
+def test_disable_preserves_conversations(tao, zaza):
+    chat = zaza.post("/api/chats", json={}).json()["id"]
+    assert tao.put("/api/admin/accounts/u-zaza/active", json={"active": False}).status_code == 200
+    assert tao.put("/api/admin/accounts/u-zaza/active", json={"active": True}).status_code == 200
+    assert zaza.post("/api/login", json={"login": "zaza", "password": PEOPLE["zaza"][4]}).status_code == 200
+    assert zaza.get(f"/api/chats/{chat}").status_code == 200
 
 
 def test_last_admin_survives_a_stale_authorized_request(tao, app):
@@ -146,9 +146,9 @@ def test_last_admin_survives_a_stale_authorized_request(tao, app):
     from fastapi import HTTPException
     from starlette.requests import Request
     with app.state.store.connect() as c:
-        c.execute("update users set role = 'admin' where id = 'u-lina'")
-        stale_actor = c.execute("select * from users where id = 'u-lina'").fetchone()
-    assert tao.put("/api/admin/accounts/u-lina/active", json={"active": False}).status_code == 200
+        c.execute("update users set role = 'admin' where id = 'u-aina'")
+        stale_actor = c.execute("select * from users where id = 'u-aina'").fetchone()
+    assert tao.put("/api/admin/accounts/u-aina/active", json={"active": False}).status_code == 200
     # The other request had authenticated before the transaction above committed.
     with pytest.raises(HTTPException) as exc:
         set_active("u-tao", Active(active=False), Request({"type": "http", "app": app}), user=stale_actor)
@@ -223,3 +223,4 @@ def test_passwd_cli_bounds_and_confirmation(app, monkeypatch, password, confirma
         with pytest.raises(SystemExit):
             passwd.main()
         assert app.state.store.user_by_email('tao@example.org')['password_hash'] == row['password_hash']
+

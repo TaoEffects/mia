@@ -1,0 +1,19 @@
+# Caddyfile pour Mia en HTTPS local via DuckDNS + Let's Encrypt DNS-01
+# - Aucun port exposé sur Internet (validation 100 % via API DuckDNS)
+# - Écoute UNIQUEMENT sur l'IP LAN du serveur (aucun conflit avec Tailscale sur tailscale0:443)
+# - http://mia.local:3000 reste actif en secours direct
+
+{
+	# Désactiver la redirection auto port 80 si inutile, ou la garder sur le LAN
+	auto_https disable_redirects
+}
+
+{$MIA_DUCKDNS_DOMAIN}:443 {
+	bind {$MIA_LAN_IP}
+	tls {
+		dns duckdns {$DUCKDNS_TOKEN}
+	}
+	reverse_proxy 127.0.0.1:3000 {
+		flush_interval -1
+	}
+}

@@ -121,7 +121,9 @@ def add_account(body: NewAccount, request: Request, user=Depends(admin)):
         raise HTTPException(422, "Prénom invalide.")
     if body.locale not in ("fr", "ja"):
         raise HTTPException(422, "Langue invalide.")
-    email = normalize_login(login, request.app.state.settings.login_domain)
+    # the same identifier as the sign-in builds (auth.login): the domain falls back to the family's addresses
+    domain = request.app.state.settings.login_domain or next(iter(request.app.state.family._people), "user@example.org").split("@")[-1]
+    email = normalize_login(login, domain)
     password = new_password(body.password, body.confirmation)
     hashed = bcrypt.hashpw(password, bcrypt.gensalt()).decode()
     try:

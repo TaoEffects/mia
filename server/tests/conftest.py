@@ -36,7 +36,7 @@ class FakeSearcher:
 
     async def images(self, query: str, language: str = "fr") -> list[dict]:
         self.image_queries.append((query, language))
-        return [{"title": "Maison à Quimperlé", "url": "https://annonce.example/1",
+        return [{"title": "Maison à Nantes", "url": "https://annonce.example/1",
                  "img_src": "https://annonce.example/photo.jpg"}]
 
     async def search(self, query: str, language: str = "fr") -> list[Source]:
@@ -46,8 +46,8 @@ class FakeSearcher:
 
 # Test accounts only (generated here, never real passwords).
 PEOPLE = {
-    "rose": ("u-rose", "Rose", "user", "fr-FR", "mdp-de-test-rose"),
-    "lina": ("u-lina", "Lina", "user", "ja-JP", "mdp-de-test-lina"),
+    "zaza": ("u-zaza", "Zaza", "user", "fr-FR", "mdp-de-test-zaza"),
+    "aina": ("u-aina", "Aina", "user", "ja-JP", "mdp-de-test-aina"),
     "tao": ("u-tao", "Tao", "admin", "fr-FR", "mdp-de-test-tao"),
 }
 
@@ -71,13 +71,13 @@ def signed_in(app, login: str) -> TestClient:
 
 
 @pytest.fixture
-def rose(app):
-    return signed_in(app, "rose")
+def zaza(app):
+    return signed_in(app, "zaza")
 
 
 @pytest.fixture
-def lina(app):
-    return signed_in(app, "lina")
+def aina(app):
+    return signed_in(app, "aina")
 
 
 @pytest.fixture

@@ -1,7 +1,7 @@
 // Tests of src/lib/conversation.ts with a fake server (no browser, no network): `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canSend, emptyState, send, showsDots, stop, type Server } from '../src/lib/conversation.ts';
+import { canSend, emptyState, reconcile, send, showsDots, stop, type Server } from '../src/lib/conversation.ts';
 import type { Chat, Message, StreamEvent } from '../src/lib/api.ts';
 
 const later = () => new Promise((r) => setTimeout(r, 5));
@@ -311,4 +311,98 @@ test('stream records the actual answering model even if a different model was se
 	await send(s, server, { model: 'mia-ou' });
 	assert.equal(s.shown[1].model, 'images');
 	assert.deepEqual(s.shown[1].model_info, model_info);
+});
+
+
+test('Stop sends the same request id to the server; a plain disconnect does not', async () => {
+ const s = emptyState();
+ let captured = '', calls: unknown[] = [];
+ const chat = {id:'c',title:'t',current_id:null,messages:[]};
+ const srv = {
+  createChat: async()=>({id:'c',title:'t',updated_at:0}),openChat:async()=>chat,
+  stopChat:async(id:string,requestId?:string)=>{calls.push([id,requestId])},
+  sendMessage:async(id:string,text:string,parent:string|null,extra:any,emit:any,signal:AbortSignal,requestId?:string)=>{
+   captured=requestId!;emit({type:'start',user_message_id:'u',assistant_message_id:'a'});
+   await new Promise<void>((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')),{once:true}));
+  }
+ };
+ s.draft='premier';const first=send(s,srv);await new Promise(r=>setTimeout(r,0));s.controller!.abort();await first;
+ assert.equal(calls.length,0);
+ s.draft='second';const second=send(s,srv);await new Promise(r=>setTimeout(r,0));await stop(s,srv);await second;
+ assert.deepEqual(calls,[['c',captured]]);assert.equal(s.notice,'stopped');
+});
+
+test('reconnect after app backgrounded: completed server answer clears false failed notice', async () => {
+	const fake = fakeServer({
+		async sendMessage(chatId, content, parentId, _extra, onEvent) {
+			const chat = fake.saved.get(chatId)!;
+			const q: Message = { id: 'u1', parent_id: parentId, role: 'user', content, status: 'done' };
+			const a: Message = { id: 'a1', parent_id: 'u1', role: 'assistant', content: 'Réponse complète générée en arrière-plan.', status: 'done' };
+			chat.messages.push(q, a);
+			chat.current_id = 'a1';
+			onEvent({ type: 'start', user_message_id: 'u1', assistant_message_id: 'a1' });
+			onEvent({ type: 'delta', text: 'Réponse' });
+			// Simulate iOS/Safari dropping the SSE connection while the server finishes cleanly
+			throw new TypeError('Load failed');
+		},
+	});
+	const s = emptyState();
+	s.draft = 'Raconte une histoire';
+	await send(s, fake.server);
+	assert.equal(s.busy, false);
+	assert.equal(s.notice, '');
+	assert.equal(s.draft, '');
+	assert.equal(s.shown.length, 2);
+	assert.equal(s.shown[1].content, 'Réponse complète générée en arrière-plan.');
+	assert.equal(s.shown[1].status, 'done');
+});
+
+test('temporary offline during disconnect: reconcile recovers completed answer and clears notice', async () => {
+	let online = false;
+	const fake = fakeServer({
+		async sendMessage(chatId, content, parentId, _extra, onEvent) {
+			const chat = fake.saved.get(chatId)!;
+			const q: Message = { id: 'u1', parent_id: parentId, role: 'user', content, status: 'done' };
+			const a: Message = { id: 'a1', parent_id: 'u1', role: 'assistant', content: 'Tout est prêt.', status: 'done' };
+			chat.messages.push(q, a);
+			chat.current_id = 'a1';
+			onEvent({ type: 'start', user_message_id: 'u1', assistant_message_id: 'a1' });
+			throw new TypeError('NetworkError');
+		},
+		async openChat(id) {
+			if (!online) throw new TypeError('Offline');
+			return structuredClone(fake.saved.get(id)!);
+		},
+	});
+	const s = emptyState();
+	s.draft = 'Question';
+	await send(s, fake.server);
+	assert.equal(s.notice, 'failed'); // temporarily offline during finally reload
+
+	online = true;
+	const synced = await reconcile(s, fake.server);
+	assert.equal(synced, true);
+	assert.equal(s.notice, '');
+	assert.equal(s.shown.at(-1)?.content, 'Tout est prêt.');
+	assert.equal(s.shown.at(-1)?.status, 'done');
+});
+
+test('disconnect before start event does not restore draft if server already saved the prompt', async () => {
+	const fake = fakeServer({
+		async sendMessage(chatId, content, parentId) {
+			const chat = fake.saved.get(chatId)!;
+			const q: Message = { id: 'u1', parent_id: parentId, role: 'user', content, status: 'done' };
+			const a: Message = { id: 'a1', parent_id: 'u1', role: 'assistant', content: 'En cours…', status: 'partial', generating: true };
+			chat.messages.push(q, a);
+			chat.current_id = 'a1';
+			throw new TypeError('Load failed');
+		},
+	});
+	const s = emptyState();
+	s.draft = 'Ne pas dupliquer';
+	await send(s, fake.server);
+	assert.equal(s.draft, '');
+	assert.equal(s.notice, '');
+	assert.equal(s.shown.length, 2);
+	assert.equal(s.shown[1].generating, true);
 });

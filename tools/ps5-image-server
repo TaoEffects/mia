@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""Image generation for Mia: FLUX.2 klein 9B through stable-diffusion.cpp (Vulkan).
+
+Speaks the AUTOMATIC1111 API subset Open WebUI uses (/sdapi/v1/options, /sd-models, /txt2img).
+Gemma and FLUX do not fit together in the 16 GB, so each request unloads the llama-server
+models, runs sd-cli, then reloads Gemma. A lock file stops ps5-llm-default from reloading
+Gemma in the middle of a generation.
+"""
+import base64
+import io
+import re
+import json
+import os
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+IMG = "/srv/llm/image"
+LOCK = "/run/ps5-image/generating"
+LAST = "/run/ps5-image/last"  # touched after each image
+ROUTER = "http://127.0.0.1:8080"
+KEY = open("/srv/llm/api-key").read().strip()
+MODELS = {
+    "flux2-klein-9b": ["--diffusion-model", f"{IMG}/flux-2-klein-9b-Q4_0.gguf", "--llm", f"{IMG}/Qwen3-8B-Q4_K_M.gguf"],
+    "flux2-klein-4b": ["--diffusion-model", f"{IMG}/flux-2-klein-4b-Q8_0.gguf", "--llm", f"{IMG}/Qwen3-4B-Q8_0.gguf"],
+}
+DEFAULT = "flux2-klein-9b"
+# The chat's image prompt says the shape in words: about 1 megapixel in that shape (multiples of 16).
+SHAPES = [(re.compile(r"16\s*[:/x]\s*9|wide|landscape|panoram|banner|banni[eè]re|paysage", re.I), (1344, 768)),
+          (re.compile(r"9\s*[:/x]\s*16|portrait|vertical|phone wallpaper|story", re.I), (768, 1344)),
+          (re.compile(r"4\s*[:/x]\s*3", re.I), (1152, 864)),
+          (re.compile(r"3\s*[:/x]\s*4", re.I), (864, 1152))]
+# FLUX cannot draw transparency (it paints a fake checkerboard): ask for plain white, then cut it out.
+TRANSPARENT = re.compile(r"[^.]*\btransparen[a-z]*\b[^.]*\.?", re.I)
+WHITE = " Isolated on a plain, flat, pure white background (no checkerboard, no shadow, no texture)."
+
+
+def cut_out_white(png: bytes) -> bytes:
+    """White background connected to the borders -> transparent (logos, icons, game assets)."""
+    from PIL import Image, ImageDraw
+
+    img = Image.open(io.BytesIO(png)).convert("RGB")
+    key = (255, 0, 255)
+    marked = img.copy()
+    w, h = img.size
+    for x, y in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1), (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2)]:
+        if marked.getpixel((x, y)) != key and min(marked.getpixel((x, y))) > 200:
+            ImageDraw.floodfill(marked, (x, y), key, thresh=40)
+    rgba = img.convert("RGBA")
+    rgba.putdata([(r, g, b, 0) if m == key else (r, g, b, 255) for (r, g, b, _), m in zip(rgba.getdata(), marked.getdata())])
+    out = io.BytesIO()
+    rgba.save(out, "PNG")
+    return out.getvalue()
+ONE_AT_A_TIME = threading.Lock()
+# Drawings accepted and not finished yet (waiting for their turn or running sd-cli). Read by /sdapi/v1/progress:
+# a client that lost its connection asks it, to know when the GPU is really free again (src/mia-app).
+JOBS = 0
+JOBS_LOCK = threading.Lock()
+
+# Drawings sent with a task id (the new app, src/mia-app): queued → running → done / failed, or cancelled.
+# After losing its connection, the app asks to cancel its task: a task not started yet (even one whose request
+# has not been read yet) is marked cancelled and will never start; a running one is reported running until
+# it is done. This is the confirmation the app waits for before handing the GPU over again.
+TASKS = {}  # task id -> [state, time of the last change]
+TASKS_LOCK = threading.Lock()
+PROCESSES = {}  # task id -> the exact sd-cli process belonging to that task
+TASK_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+KEEP = 3600  # seconds a finished or cancelled task is remembered
+
+
+class Cancelled(Exception):
+    pass
+
+
+def _prune(now):
+    for tid in [t for t, (st, at) in TASKS.items() if st not in ("queued", "running", "cancelling") and at < now - KEEP]:
+        del TASKS[tid]
+
+
+def claim(tid) -> bool:
+    """Registers a task arriving; False if it was cancelled before (its client gave up on it)."""
+    with TASKS_LOCK:
+        _prune(time.time())
+        if TASKS.get(tid, [None])[0] == "cancelled":
+            return False
+        TASKS[tid] = ["queued", time.time()]
+        return True
+
+
+def start(tid) -> bool:
+    """Just before sd-cli: False if the task was cancelled while waiting for its turn."""
+    with TASKS_LOCK:
+        if TASKS.get(tid, [None])[0] != "queued":
+            return False
+        TASKS[tid] = ["running", time.time()]
+        return True
+
+
+def finish(tid, ok: bool) -> None:
+    with TASKS_LOCK:
+        state = TASKS.get(tid, [None])[0]
+        if state == "cancelling":
+            TASKS[tid] = ["cancelled", time.time()]
+        elif state != "cancelled":
+            TASKS[tid] = ["done" if ok else "failed", time.time()]
+
+
+def cancel(tid) -> str:
+    """Cancel this task only. A running GPU is not reported free until its process has exited."""
+    process = None
+    with TASKS_LOCK:
+        _prune(time.time())
+        state = TASKS.get(tid, [None])[0]
+        if state in (None, "queued"):
+            TASKS[tid] = ["cancelled", time.time()]
+            return "cancelled"
+        if state in ("running", "cancelling"):
+            TASKS[tid] = ["cancelling", time.time()]
+            process = PROCESSES.get(tid)
+            state = "cancelling"
+    if process is not None and process.poll() is None:
+        process.terminate()
+    return state
+
+
+def task_state(tid) -> str:
+    with TASKS_LOCK:
+        return TASKS.get(tid, ["unknown"])[0]
+
+
+def run_sd(cmd, task=None):
+    """Own and reap the child before publishing a final cancelled state."""
+    if task and task_state(task) in ("cancelled", "cancelling"):
+        raise Cancelled()
+    process = subprocess.Popen(cmd, env={**os.environ, "LD_LIBRARY_PATH": f"{IMG}/sd"},
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    if task:
+        with TASKS_LOCK:
+            PROCESSES[task] = process
+    try:
+        # Stop may have arrived between the check above and Popen registration.
+        if task and task_state(task) in ("cancelled", "cancelling") and process.poll() is None:
+            process.terminate()
+        try:
+            _, error = process.communicate(timeout=600)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise
+        if task and task_state(task) in ("cancelled", "cancelling"):
+            raise Cancelled()
+        if process.returncode:
+            raise subprocess.CalledProcessError(process.returncode, cmd, stderr=error)
+    finally:
+        if task:
+            with TASKS_LOCK:
+                if PROCESSES.get(task) is process:
+                    del PROCESSES[task]
+
+
+def router(path, body=None):
+    req = urllib.request.Request(ROUTER + path, json.dumps(body).encode() if body else None,
+                                 {"Authorization": f"Bearer {KEY}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.load(r)
+
+
+def free_gpu():
+    for m in router("/models")["data"]:
+        if m.get("status", {}).get("value") in ("loaded", "loading"):
+            router("/models/unload", {"model": m["id"]})
+
+
+def generate(p: dict, task: str | None = None) -> str:
+    model = p.get("override_settings", {}).get("sd_model_checkpoint") or DEFAULT
+    prompt = p.get("prompt", "")
+    w = min(int(p.get("width") or 1024), 1536) // 16 * 16
+    h = min(int(p.get("height") or 1024), 1536) // 16 * 16
+    if w == h:  # the default square size: follow the shape asked in the prompt
+        w, h = next((size for rx, size in SHAPES if rx.search(prompt)), (w, h))
+    transparent = bool(TRANSPARENT.search(prompt))
+    if transparent:
+        prompt = TRANSPARENT.sub("", prompt).strip() + WHITE
+    steps = max(1, min(int(p.get("steps") or 4), 12))
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "image.png")
+        cmd = [f"{IMG}/sd/sd-cli", *MODELS.get(model, MODELS[DEFAULT]), "--vae", f"{IMG}/flux2-vae.safetensors",
+               "-p", prompt, "--cfg-scale", "1.0", "--steps", str(steps), "-W", str(w), "-H", str(h),
+               "--sampling-method", "euler", "--vae-tiling", "--backend", "te=cpu", "-o", out]
+        if int(p.get("seed", -1)) >= 0:
+            cmd += ["--seed", str(int(p["seed"]))]
+        # Photo editing: FLUX.2 klein takes reference images (« same person, with a perm »).
+        for i, ref in enumerate((p.get("ref_images") or [])[:3]):
+            from PIL import Image
+
+            img = Image.open(io.BytesIO(base64.b64decode(ref.split(",", 1)[-1]))).convert("RGB")
+            img.thumbnail((1024, 1024))
+            path = os.path.join(tmp, f"ref{i}.png")
+            img.save(path)
+            cmd += ["-r", path]
+            if i == 0 and p.get("width") in (None, 1024) and p.get("height") in (None, 1024):
+                # Keep the photo's shape (about 1 megapixel, multiples of 16).
+                scale = (1024 * 1024 / (img.width * img.height)) ** 0.5
+                w, h = int(img.width * scale) // 16 * 16, int(img.height * scale) // 16 * 16
+                cmd[cmd.index("-W") + 1], cmd[cmd.index("-H") + 1] = str(w), str(h)
+        with ONE_AT_A_TIME:
+            if task and not start(task):  # cancelled while waiting for its turn: never drawn
+                raise Cancelled()
+            os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+            open(LOCK, "w").close()
+            try:
+                free_gpu()
+                run_sd(cmd, task)
+            finally:
+                os.remove(LOCK)
+                # No text model reload here: several images often follow each other. The page preloads the
+                # text model when the Image button goes off; ps5-llm-default waits 15 min after the last image.
+                open(LAST, "w").close()
+        png = open(out, "rb").read()
+        return base64.b64encode(cut_out_white(png) if transparent else png).decode()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _json(self, data, code=200):
+        body = json.dumps(data).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path.startswith("/sdapi/v1/options"):
+            self._json({"sd_model_checkpoint": DEFAULT})
+        elif self.path.startswith("/sdapi/v1/sd-models"):
+            self._json([{"title": m, "model_name": m} for m in MODELS])
+        elif self.path.startswith("/sdapi/v1/progress"):  # AUTOMATIC1111's name; only job_count is meaningful
+            with JOBS_LOCK:
+                self._json({"progress": 0.0, "state": {"job_count": JOBS}})
+        elif self.path == "/mia/capabilities":
+            self._json({"cancel_running": True})
+        elif self.path.startswith("/mia/tasks/") and TASK_ID.fullmatch(self.path[len("/mia/tasks/"):]):
+            self._json({"state": task_state(self.path[len("/mia/tasks/"):])})
+        else:
+            self._json({"ok": True})
+
+    def do_POST(self):
+        payload = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        if self.path.startswith("/sdapi/v1/options"):
+            self._json({})
+        elif self.path.startswith("/mia/tasks/") and self.path.endswith("/cancel"):
+            tid = self.path[len("/mia/tasks/"):-len("/cancel")]
+            if TASK_ID.fullmatch(tid):
+                self._json({"state": cancel(tid)})
+            else:
+                self._json({"error": "bad task id"}, 400)
+        elif self.path.startswith("/sdapi/v1/txt2img"):
+            global JOBS
+            task = payload.get("task_id")
+            if task is not None and not (isinstance(task, str) and TASK_ID.fullmatch(task)):
+                return self._json({"error": "bad task id"}, 400)
+            if task and not claim(task):  # its client already gave up on it: never drawn
+                return self._json({"error": "cancelled"}, 409)
+            with JOBS_LOCK:
+                JOBS += 1
+            status = 500
+            try:
+                image = generate(payload, task)
+            except Cancelled:
+                image, error, status = None, "cancelled", 409
+            except Exception as exc:
+                image, error = None, str(exc)
+            finally:
+                with JOBS_LOCK:  # counted until sd-cli is over, before the answer is even written
+                    JOBS -= 1
+            if task:
+                finish(task, image is not None)
+            if image is not None:
+                self._json({"images": [image], "parameters": payload, "info": "{}"})
+            else:
+                self._json({"error": error}, status)
+        else:
+            self._json({"error": "unknown"}, 404)
+
+    def log_message(self, *a):
+        pass
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("127.0.0.1", 7861), Handler).serve_forever()

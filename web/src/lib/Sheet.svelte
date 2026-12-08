@@ -12,13 +12,14 @@
 		onClose,
 		label,
 		side = false,
+		right = false,
 		full = false,
 		persistent = false,
 		centered = false,
 		anchor,
 		below = false,
 		children,
-	}: { open: boolean; onClose: () => void; label: string; side?: boolean; full?: boolean; persistent?: boolean; centered?: boolean; anchor?: HTMLElement; below?: boolean; children: Snippet } = $props();
+	}: { open: boolean; onClose: () => void; label: string; side?: boolean; right?: boolean; full?: boolean; persistent?: boolean; centered?: boolean; anchor?: HTMLElement; below?: boolean; children: Snippet } = $props();
 
 	const desktop = new MediaQuery('(min-width: 1000px)');
 	const pinned = $derived(persistent && desktop.current);
@@ -33,7 +34,16 @@
 		anchorBottom = Math.max(12, window.innerHeight - rect.top + 10);
 		anchorTop = rect.bottom + 8;
 	}
-	$effect(() => { if (open && anchor && desktop.current) place(); });
+	$effect(() => {
+		if (!open || !anchor || !desktop.current) return;
+		place();
+		// A workspace transition can resize the bar without resizing the browser window.
+		const observer = new ResizeObserver(place);
+		for (let node: Element | null = anchor; node && node !== document.body; node = node.parentElement) {
+			observer.observe(node);
+		}
+		return () => observer.disconnect();
+	});
 
 	const LEAVE = 520; // ms, a little more than the transition
 	let mounted = $state(false);
@@ -79,12 +89,13 @@
 <svelte:window onresize={place} onkeydown={(e) => open && e.key === 'Escape' && onClose()} />
 
 {#if mounted || pinned}
-<div class="root" class:pinned class:centered class:below class:popover={!!anchor && desktop.current} style={`--anchor-left:${anchorLeft}px;--anchor-bottom:${anchorBottom}px;--anchor-top:${anchorTop}px`} use:portal>
+<div class="root" class:pinned class:right class:centered class:below class:popover={!!anchor && desktop.current} style={`--anchor-left:${anchorLeft}px;--anchor-bottom:${anchorBottom}px;--anchor-top:${anchorTop}px`} use:portal>
 	{#if !pinned}<div class="veil" class:shown>
 		<button class="backdrop" aria-label={label} tabindex="-1" onclick={onClose}></button>
 	</div>{/if}
 	<div
 		class="sheet glass"
+		class:liquid={pinned}
 		class:side
 		class:full
 		class:shown={shown || pinned}
@@ -155,6 +166,7 @@
 	.sheet.shown {
 		transform: translate3d(0, 0, 0);
 	}
+
 	.sheet.dragging {
 		transition: none;
 	}
@@ -169,19 +181,25 @@
 	.sheet.side {
 		max-height: none;
 		top: max(0.5rem, env(safe-area-inset-top));
+		/* hugs the left edge like at first (Tao, 07/11: « trop au milieu »): the small gap of the screen corner,
+		   corners concentric with the screen's, and a strip of the page left visible on the right */
+		left: max(var(--edge), env(safe-area-inset-left));
 		right: auto;
-		width: calc(100% - 2 * var(--dock-edge));
+		bottom: var(--edge);
+		border-radius: var(--corner);
+		width: min(20rem, calc(100% - 4.5rem));
 		margin: 0;
 		padding: 1rem 0.85rem max(0.85rem, calc(env(safe-area-inset-bottom) * 0.4));
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
-		transform: translate3d(calc(-100% - 1rem), 0, 0);
+		transform: translate3d(calc(-100% - 2.5rem), 0, 0); /* out with its shadow */
 	}
 	.sheet.side.shown {
 		transform: translate3d(0, 0, 0);
 	}
 	.handle {
+		flex: none;
 		display: grid;
 		place-items: center;
 		height: 1.4rem;
@@ -194,20 +212,58 @@
 		border-radius: 1rem;
 		background: color-mix(in oklab, var(--ink) 22%, transparent);
 	}
+	@media (max-width: 999px) {
+		.sheet:not(.side) {
+			bottom: max(var(--dock-edge), calc(var(--kb) + 0.5rem));
+			max-height: max(0px, calc(100% - var(--sheet-top) - max(var(--dock-edge), var(--kb) + 0.5rem)));
+			border-top-left-radius: max(2rem, var(--sheet-corner));
+			border-top-right-radius: max(2rem, var(--sheet-corner));
+		}
+		.sheet.full { top: var(--sheet-top); }
+	}
 	@media (min-width: 1000px) {
 		.root.pinned {
 			z-index: 6;
-			top: 0.6rem;
-			left: 0.6rem;
+			top: 0.7rem;
+			left: 0.7rem;
 			right: auto;
-			width: 17.8rem;
-			height: calc(var(--screen-h, 100dvh) - 1.2rem);
+			width: var(--side-w, 17.2rem); /* the grip on its edge changes it (ResizeHandle) */
+			height: calc(var(--screen-h, 100dvh) - 1.4rem);
+			transform-origin: left center;
+			transition: transform .55s var(--spring-soft), opacity .3s var(--ease-out);
 		}
+		/* ⌘\ : the glass panel slides away to the left, and comes back with a little bounce */
+		:global(html[data-sidebar="hidden"]) .root.pinned {
+			transform: translateX(calc(-100% - 2rem)) scale(.94);
+			opacity: 0;
+			pointer-events: none;
+			transition-timing-function: var(--ease-out);
+		}
+		.root.pinned.right { left:auto; right:.6rem; width: var(--agent-w, min(26rem, 38vw)); }
+		:global(html[data-resizing]) .root.pinned { transition: none; }
+		:global(html[data-resizing]) { cursor: col-resize; user-select: none; }
+		:global(html[data-resizing] iframe) { pointer-events: none !important; }
 		.pinned .sheet.side {
 			inset: 0;
 			width: 100%;
+			max-width: none;
 			max-height: none;
+			border-radius: 1.9rem;
+			padding: 0.85rem 0.6rem 0.6rem;
 		}
+		/* windows and menus: a rim of light on their edge (their surface stays unblurred: they fade) */
+		.centered .sheet::before,
+		.popover .sheet::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: 2;
+			border-radius: inherit;
+			pointer-events: none;
+			box-shadow: inset 0 1px 0 var(--rim-hi), inset 0 0 0 1px var(--rim-lo), inset 0 -1px 0 var(--rim-mid);
+		}
+		.centered .sheet, .popover .sheet { border-color: transparent; }
+		.centered .veil { background: rgb(18 12 4 / 0.22); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 		.centered .sheet {
 			top: 50%;
 			bottom: auto;
@@ -215,9 +271,11 @@
 			max-width: 54rem;
 			height: min(46rem, calc(var(--screen-h, 100dvh) - 4rem));
 			max-height: none;
+			border-radius: 2rem;
+			isolation: isolate; /* its rounded corners clip its content at rest too (Safari) */
 			opacity: 0;
-			transform: translateY(-50%) scale(0.97);
-			transition: opacity 0.28s var(--ease), transform 0.28s var(--ease);
+			transform: translateY(-50%) scale(0.94);
+			transition: opacity 0.22s var(--ease-out), transform 0.38s var(--ease-out);
 			/* Desktop windows fade without animating a backdrop-filtered surface. */
 			backdrop-filter: none;
 			-webkit-backdrop-filter: none;
@@ -235,10 +293,16 @@
 			margin: 0;
 			padding: 0.8rem;
 			border-radius: 1.5rem;
+			opacity: 0;
 			transform: translate3d(0, 1rem, 0) scale(0.96);
 			transform-origin: bottom left;
+			transition: opacity 0.28s var(--ease), transform 0.28s var(--ease);
+			/* Fade desktop menus out before unmounting; Safari needs an unfiltered surface for this. */
+			backdrop-filter: none;
+			-webkit-backdrop-filter: none;
 		}
 		.popover .sheet.shown {
+			opacity: 1;
 			transform: translate3d(0, 0, 0) scale(1);
 		}
 		.popover.below .veil { background: transparent; }

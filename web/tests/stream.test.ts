@@ -89,12 +89,14 @@ test('R2: stream closed before start: text back, chat reloaded, retry uses no pe
 
 	const requests = serveStream(START, DONE);
 	await send(s, srv);
-	assert.deepEqual(requests, [{ content: 'question', parent_id: 'a0' }]);
+	assert.match(requests[0].request_id, /^[a-zA-Z0-9-]{1,64}$/);
+	assert.deepEqual(requests.map(({ request_id, ...body }) => body), [{ content: 'question', parent_id: 'a0' }]);
 
 	const more = serveStream(START, DONE);
 	s.draft = 'avec Mao';
 	await send(s, srv, { model: 'mao', options: { internet: true, reflexion: false } });
-	assert.deepEqual(more, [{ content: 'avec Mao', parent_id: 'a1', model: 'mao', options: { internet: true, reflexion: false } }]);
+	assert.notEqual(more[0].request_id, requests[0].request_id);
+	assert.deepEqual(more.map(({ request_id, ...body }) => body), [{ content: 'avec Mao', parent_id: 'a1', model: 'mao', options: { internet: true, reflexion: false } }]);
 	assert.equal(s.notice, '');
 });
 

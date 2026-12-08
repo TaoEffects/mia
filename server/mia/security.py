@@ -5,6 +5,7 @@ import os
 import threading
 import time
 from collections import Counter
+import re
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -34,19 +35,54 @@ class Admission:
     def __init__(self):
         self.lock = threading.Lock()
         self.counts = Counter()
+        self._leases: dict[str, list[float]] = {}
+
+    def _reap_locked(self, now: float):
+        """Drop any leaked admission slot older than RESPONSE_SECONDS + 120s."""
+        import logging
+        cutoff = now - (RESPONSE_SECONDS + 120.0)
+        for owner in list(self._leases):
+            kept = [ts for ts in self._leases[owner] if ts >= cutoff]
+            reaped = len(self._leases[owner]) - len(kept)
+            if reaped > 0:
+                logging.getLogger("mia").warning("admission: reaped %d stale lease(s) for %s", reaped, owner)
+            if kept:
+                self._leases[owner] = kept
+                self.counts[owner] = len(kept)
+            else:
+                self._leases.pop(owner, None)
+                self.counts.pop(owner, None)
 
     def take(self, owner):
+        import logging
         with self.lock:
+            now = time.monotonic()
+            self._reap_locked(now)
             if self.counts[owner] >= 2 or sum(self.counts.values()) >= MAX_RESPONSES:
+                ages = [round(now - ts, 1) for ts in self._leases.get(owner, [])]
+                logging.getLogger("mia").warning(
+                    "admission 429 for %s: owner_count=%d total=%d ages_s=%s",
+                    owner, self.counts[owner], sum(self.counts.values()), ages,
+                )
                 raise HTTPException(429, "Mia est occupée : une réponse en cours et une en attente au maximum par personne. Réessaie dans un instant.",
                                     headers={"Retry-After": "5"})
-            self.counts[owner] += 1
+            self._leases.setdefault(owner, []).append(now)
+            self.counts[owner] = len(self._leases[owner])
 
     def release(self, owner):
         with self.lock:
-            self.counts[owner] -= 1
-            if not self.counts[owner]:
-                del self.counts[owner]
+            leases = self._leases.get(owner)
+            if leases:
+                leases.pop(0)
+                if leases:
+                    self.counts[owner] = len(leases)
+                else:
+                    self._leases.pop(owner, None)
+                    self.counts.pop(owner, None)
+            elif owner in self.counts:
+                self.counts[owner] -= 1
+                if self.counts[owner] <= 0:
+                    del self.counts[owner]
 
 
 class LoginLimits:
@@ -95,6 +131,9 @@ class BodyLimit:
 
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http' or not scope['path'].startswith('/api/'):
+            return await self.app(scope, receive, send)
+        if scope['method'] == 'PUT' and re.fullmatch(r'/api/agent/blender/worker/[0-9a-f]{32}', scope['path']):
+            # The Blender endpoint authenticates first and caps its streamed ZIP itself.
             return await self.app(scope, receive, send)
         if scope['method'] in {'POST', 'PUT', 'PATCH'} and scope['path'] not in {'/api/files', '/api/settings/photo'}:
             limit = MAX_LOGIN_JSON if scope['path'] == '/api/login' else MAX_JSON

@@ -60,6 +60,12 @@ def _photo(path) -> str:
 def _pages(path, left: int) -> list[str]:
     """The first `left` pages of a PDF, rendered at about MAX_SIDE pixels on their long side."""
     import pypdfium2 as pdfium
+    from ..files import PDFIUM  # pdfium is not thread-safe: shared with the PDF viewer
+    with PDFIUM:
+        return _pages_locked(pdfium, path, left)
+
+
+def _pages_locked(pdfium, path, left: int) -> list[str]:
     pdf = pdfium.PdfDocument(str(path))
     try:
         out = []
@@ -112,9 +118,11 @@ def total_of(found: list[tuple[str, object]]) -> int:
         if kind == "photo":
             total += 1
         else:
-            pdf = pdfium.PdfDocument(str(path))
-            total += len(pdf)
-            pdf.close()
+            from ..files import PDFIUM
+            with PDFIUM:
+                pdf = pdfium.PdfDocument(str(path))
+                total += len(pdf)
+                pdf.close()
     return total
 
 

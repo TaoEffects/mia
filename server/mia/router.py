@@ -73,23 +73,71 @@ class RouterBackend:
 
     async def stream(self, messages: list[dict], model: Model, options: dict) -> AsyncIterator[Piece]:
         from contextlib import aclosing
-        from .llm import drain_stream
+        from .llm import drain_stream, wait_out
+        if options.get("agent_metrics"):
+            finished = False
+            try:
+                async with aclosing(self._stream(messages, model, options)) as generation:
+                    async for piece in generation:
+                        yield piece
+                finished = True
+            finally:
+                if not finished:
+                    # Only explicit Stop/shutdown owns this producer; browser requests returned 202.
+                    # Closing its relay connection cancels its upstream generation. Keep the GPU
+                    # slot until the router confirms completion instead of handing it off early.
+                    idle = asyncio.create_task(self._agent_idle(model.engine))
+                    await wait_out(idle)
+            return
         async with aclosing(drain_stream(self._stream(messages, model, options))) as stream:
             async for piece in stream:
                 yield piece
+
+    async def _agent_idle(self, engine):
+        while True:
+            try:
+                r = await self._router.get("/models")
+                r.raise_for_status()
+                model = next((m for m in r.json()["data"] if m["id"] == engine), None)
+                if model is None or model.get("status", {}).get("value") not in {"loaded", "loading"}:
+                    return
+                args = model["status"].get("args", [])
+                if "--port" in args and model["status"]["value"] == "loaded":
+                    port = int(args[args.index("--port")+1])
+                    host = self._router.base_url.host
+                    # The worker port comes from the trusted router, never a project/tool argument.
+                    slots = await self._router.get(f"http://{host}:{port}/slots")
+                    slots.raise_for_status()
+                    if not any(slot.get("is_processing") for slot in slots.json()):
+                        return
+            except (httpx.HTTPError, KeyError, ValueError, TypeError):
+                pass
+            await asyncio.sleep(.2)
 
     async def _stream(self, messages: list[dict], model: Model, options: dict) -> AsyncIterator[Piece]:
         """The answer, piece by piece. llama.cpp ends a complete answer with a chunk carrying a
         finish_reason (stop, length…) and then « data: [DONE] ». Either one counts as the end; if the stream
         stops before both, the answer was cut: Interrupted is raised, so it is never saved as complete."""
+        temp = options.get("temperature", TEMPERATURE)
         body = {
             "model": model.engine,
             "messages": messages,
             "stream": True,
             "max_tokens": min(options.get("max_tokens", 4096), 4096),
-            "temperature": options.get("temperature", TEMPERATURE),  # 0 for a tool's exact reading (OCR)
+            "temperature": temp,  # 0 for a tool's exact reading (OCR)
             "chat_template_kwargs": {"enable_thinking": bool(options.get("réflexion"))},
         }
+        # Conversational chat sampling: min_p trims low-probability foreign-token intrusions on Qwen MoE,
+        # while a mild presence_penalty reduces repetitive phrasings without disturbing JSON/tools or OCR.
+        if not options.get("agent_metrics") and temp > 0:
+            body["top_p"] = options.get("top_p", 0.85)
+            body["min_p"] = options.get("min_p", 0.05)
+            if not options.get("tools") or options.get("tool_choice") != "required":
+                body["presence_penalty"] = options.get("presence_penalty", 0.15)
+        if options.get("agent_metrics"):
+            body["max_tokens"] = min(options.get("max_tokens", 8192), 8192)
+            body["stream_options"] = {"include_usage": True}
+            body["reasoning_budget_tokens"] = options.get("reasoning_budget_tokens", 1024)
         if options.get("tools"):
             body["tools"] = options["tools"]
             body["tool_choice"] = options.get("tool_choice", "auto")
@@ -98,6 +146,7 @@ class RouterBackend:
             if r.status_code >= 400:
                 raise RuntimeError(f"model error {r.status_code}")  # upstream bodies can echo private instructions
             finished = False
+            metrics = {}
             async for line in r.aiter_lines():
                 if not line.startswith("data: "):
                     continue
@@ -106,6 +155,9 @@ class RouterBackend:
                     finished = True
                     break
                 chunk = json.loads(data)
+                for key in ("usage", "timings"):
+                    if chunk.get(key):
+                        metrics[key] = chunk[key]
                 if "error" in chunk:
                     raise RuntimeError(str(chunk["error"].get("message", chunk["error"])))
                 choice = (chunk.get("choices") or [{}])[0]
@@ -122,7 +174,10 @@ class RouterBackend:
                     call["arguments"] += fn.get("arguments") or ""
                 if choice.get("finish_reason"):
                     finished = True
+                    metrics["finish_reason"] = choice["finish_reason"]
             if not finished:
                 raise Interrupted("the model's answer was cut off")
             if calls:
                 yield Piece("tool", json.dumps([calls[i] for i in sorted(calls)]))
+            if options.get("agent_metrics"):
+                yield Piece("metrics", json.dumps(metrics))

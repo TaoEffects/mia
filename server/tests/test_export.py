@@ -54,6 +54,6 @@ def test_private_invoice_footer_is_explicit_and_validated(tmp_path):
 
 def test_example_family_loads_all_presets():
     family = Family.load(EXAMPLE)
-    assert len(family.models) == 8
+    assert len(family.models) == 6
     assert len(family._people) == 4
     assert all(email.endswith('@example.org') for email in family._people)

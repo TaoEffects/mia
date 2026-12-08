@@ -9,7 +9,7 @@ const sheet = source('../src/lib/Sheet.svelte');
 const settings = source('../src/lib/SettingsPanel.svelte');
 
 // Evaluate actual CSS tokens, including env(), var(), max() and rem.
-function lengths(inset: number, rem: number) {
+function lengths(inset: number, rem: number, desktop = false) {
 	function evaluate(expression: string): number {
 		const expanded = expression.replace(/var\((--[\w-]+)\)/g, (_, name) => String(token(name)))
 			.replace(/env\(safe-area-inset-bottom\)/g, String(inset))
@@ -19,7 +19,9 @@ function lengths(inset: number, rem: number) {
 		return Function(`return ${expanded}`)();
 	}
 	function token(name: string): number {
-		return evaluate(css.match(new RegExp(`${name}:\\s*([^;]+);`))![1]);
+		const pattern = new RegExp(`${name}:\\s*([^;]+);`);
+		const overrides = desktop ? css.match(/@media \(min-width: 1000px\) \{\s*:root \{([^}]+)\}/)![1] : '';
+		return evaluate((overrides.match(pattern) ?? css.match(pattern))![1]);
 	}
 	return token;
 }
@@ -27,13 +29,17 @@ function lengths(inset: number, rem: number) {
 for (const rem of [17, 20, 23]) {
 	for (const [device, inset, height, width] of [['Air', 34, 912, 420], ['SE', 0, 667, 375], ['desktop', 0, 900, 1440]] as const) {
 		test(`${device}, text ${rem}px: sheet and tab edges follow the screen corner`, () => {
-			const token = lengths(inset, rem);
+			const token = lengths(inset, rem, device === 'desktop');
 			const screen = calculateScreenHeight({ innerHeight: height - 68, screenHeight: height, screenWidth: width, standalone: true, portrait: true });
 			const gap = token('--dock-edge'), radius = token('--sheet-corner'), tabGap = token('--tab-edge');
 			const bottom = screen - gap;
 			assert.equal(screen, height);
 			assert.ok(Math.abs(height - bottom - gap) < 1e-9);
-			if (inset) {
+			if (device === 'desktop') {
+				assert.equal(radius, 1.8 * rem);
+				assert.ok(Math.abs(tabGap + token('--tab-corner') - radius) < 1e-9);
+				assert.ok(token('--tab-corner') - 0.3 * rem - 0.5 > 0); // rounded active pill too
+			} else if (inset) {
 				assert.ok(Math.abs(gap + radius - inset * 1.82) < 1e-9);
 				assert.ok(Math.abs(bottom - radius - (height - inset * 1.82)) < 1e-9);
 				assert.ok(Math.abs(gap + tabGap + token('--tab-corner') - inset * 1.82) < 1e-9);
@@ -51,7 +57,7 @@ for (const rem of [17, 20, 23]) {
 	}
 }
 
-test('full and side sheets retain their bottom offset with no max-height clamp', () => {
+test('sheet frame retains its edge offsets; full mobile sheets start below the top bar', () => {
 	assert.match(sheet, /height: var\(--screen-h, 100dvh\)/);
 	assert.match(sheet, /bottom: var\(--dock-edge\)/);
 	assert.match(sheet, /left: max\(var\(--dock-edge\)/);
@@ -59,6 +65,7 @@ test('full and side sheets retain their bottom offset with no max-height clamp',
 	for (const kind of ['full', 'side']) {
 		assert.match(sheet, new RegExp(`\\.sheet\\.${kind} \\{[^}]*max-height: none;`));
 	}
+	assert.match(sheet, /\.sheet\.full \{ top: var\(--sheet-top\); \}/);
 	assert.match(settings, /bottom: calc\(var\(--tab-edge\) - 0\.5px\)/);
 	assert.match(settings, /width: calc\(100% - 2 \* var\(--tab-edge\) \+ 1px\)/);
 });

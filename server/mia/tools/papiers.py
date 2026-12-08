@@ -208,6 +208,19 @@ async def lister_papiers(ctx: Context, args: dict) -> Result:
     return result(ctx, [(d, "") for d in reversed(docs[-50:])], f"{len(docs)}") if docs else Result(EMPTY[ctx.lang])
 
 
+def _has_archivable_file(store, branch: list[dict]) -> bool:
+    """Offer ranger_papier only when the conversation actually contains an uploaded photo or PDF."""
+    for message in reversed(branch or []):
+        if message.get("role") != "user":
+            continue
+        for ref in message.get("files", []):
+            row = store.file_by_id(ref.get("id", "")) if ref.get("id") else None
+            if row is not None and not row["drawn"] and not row["web"] and (
+                    row["kind"] == "photo" or row["mime"] == "application/pdf"):
+                return True
+    return False
+
+
 RANGER = Tool(
     name="ranger_papier", feature="papiers",
     description="Range un papier personnel envoyé dans la conversation (photo ou PDF : facture, garantie, contrat, "
@@ -221,7 +234,8 @@ RANGER = Tool(
             ("date", 80, "date du document si connue, recopiée exactement"),
             ("emetteur", 200, "organisme ou personne ayant émis le document, si connu"),
             ("montant", 80, "montant et devise si connus, recopiés exactement"))}},
-    budget=1, status="archiving_paper", prompt="papiers", run=ranger_papier, private=True, timeout=lecture.TIMEOUT)
+    budget=1, status="archiving_paper", prompt="papiers", run=ranger_papier, private=True,
+    when=_has_archivable_file, timeout=lecture.TIMEOUT)
 CHERCHER = Tool(
     name="chercher_papiers", feature="papiers",
     description="Cherche une information dans les papiers privés déjà rangés par la personne : garantie, assurance, "

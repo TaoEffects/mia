@@ -1,0 +1,23 @@
+# Generic Linux systemd service unit for Mia 2.0
+# Adjust paths and User/Group to match your host (e.g. /opt/mia and /var/lib/mia).
+
+[Unit]
+Description=Mia 2.0 — Self-hosted AI Assistant & Mia.gent Workspace
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mia
+Group=mia
+WorkingDirectory=/opt/mia/server
+EnvironmentFile=/etc/mia/mia.env
+ExecStart=/opt/mia/server/.venv/bin/uvicorn mia.main:app --host 0.0.0.0 --port 3000
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=120
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

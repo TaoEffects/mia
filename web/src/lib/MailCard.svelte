@@ -8,6 +8,12 @@
  let busy = $state(false);
  let error = $state(false);
  onMount(() => { api.mail(draft.id).then(v => current = v).catch(() => error = true); });
+ // Re-sync pending cards whenever a new turn finishes (a newer draft in the chat supersedes older pending cards).
+ $effect(() => {
+  if (!blocked && current.state === 'pending') {
+   api.mail(draft.id).then(v => current = v).catch(() => {});
+  }
+ });
  async function act(action: 'send' | 'cancel') {
   busy = true; error = false;
   try { current = await api.mailAction(draft.id, action); }
@@ -30,7 +36,8 @@
  {#if error}<p role="alert">{t.mailError}</p>{/if}
 </section>
 <style>
- .mail-card { border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; margin: .8rem 0; }
- pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
- button { padding: .6rem 1rem; border: 1px solid var(--line); border-radius: .6rem; margin-right: .5rem; }
+ .mail-card { border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; margin: .8rem 0; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; }
+ .mail-card p, .mail-card a { overflow-wrap: anywhere; word-break: break-word; }
+ pre { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font: inherit; max-width: 100%; overflow-x: auto; }
+ button { padding: .6rem 1rem; border: 1px solid var(--line); border-radius: .6rem; margin-right: .5rem; margin-top: .35rem; }
 </style>

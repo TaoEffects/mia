@@ -15,7 +15,7 @@ def fake_openwebui(path):
     db = sqlite3.connect(path)
     db.execute("create table user (id text, name text, email text, role text, created_at integer)")
     db.execute("create table auth (id text, email text, password text, active integer)")
-    people = [("u1", "Tao", "tao@example.org", "admin", "a"), ("u2", "Lina", "Lina@example.org", "user", "b"),
+    people = [("u1", "Tao", "tao@example.org", "admin", "a"), ("u2", "Aina", "Aina@example.org", "user", "b"),
               ("u3", "Nouveau", "n@example.org", "pending", "c")]
     for id, name, email, role, pw in people:
         db.execute("insert into user values (?, ?, ?, ?, 1700000000)", (id, name, email, role))
@@ -28,12 +28,12 @@ def test_accounts_keep_their_ids_and_passwords(tmp_path):
     fake_openwebui(tmp_path / "copie.db")
     app = create_app(Settings(family_path=Path(__file__).with_name("famille.test.toml"), login_domain="example.org", db_path=tmp_path / "mia.db"))
     store = app.state.store
-    assert import_users(str(tmp_path / "copie.db"), store, {"lina@example.org": "ja-JP"}) == 2
-    assert import_users(str(tmp_path / "copie.db"), store, {"lina@example.org": "ja-JP"}) == 2  # rerun
+    assert import_users(str(tmp_path / "copie.db"), store, {"aina@example.org": "ja-JP"}) == 2
+    assert import_users(str(tmp_path / "copie.db"), store, {"aina@example.org": "ja-JP"}) == 2  # rerun
     with store.connect() as db:
         rows = db.execute("select id, email, role, locale from users order by id").fetchall()
-    assert [tuple(r) for r in rows] == [("u1", "tao@example.org", "admin", "fr-FR"), ("u2", "lina@example.org", "user", "ja-JP")]
-    r = TestClient(app, headers={"X-Mia": "1"}).post("/api/login", json={"login": "lina", "password": "b"})
+    assert [tuple(r) for r in rows] == [("u1", "tao@example.org", "admin", "fr-FR"), ("u2", "aina@example.org", "user", "ja-JP")]
+    r = TestClient(app, headers={"X-Mia": "1"}).post("/api/login", json={"login": "aina", "password": "b"})
     assert r.status_code == 200 and r.json()["locale"] == "ja-JP"
 
 

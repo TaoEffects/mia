@@ -49,58 +49,58 @@ def spy(app):
 
 # ---------------------------------------------------------------- upload and download
 
-def test_a_photo_belongs_to_its_sender(app, lina, rose):
-    r = upload(lina, png(), "image/png", "chat.png")
+def test_a_photo_belongs_to_its_sender(app, aina, zaza):
+    r = upload(aina, png(), "image/png", "chat.png")
     assert r.status_code == 200 and r.json()["kind"] == "photo" and r.json()["name"] == "chat.png"
     file_id = r.json()["id"]
-    got = lina.get(f"/api/files/{file_id}")
+    got = aina.get(f"/api/files/{file_id}")
     assert got.status_code == 200 and got.headers["content-type"] == "image/png" and got.content == png()
     assert got.headers["content-disposition"].startswith("inline")
-    assert rose.get(f"/api/files/{file_id}").status_code == 404  # someone else's file
+    assert zaza.get(f"/api/files/{file_id}").status_code == 404  # someone else's file
     assert TestClient(app).get(f"/api/files/{file_id}").status_code == 401  # not signed in
 
 
-def test_uploads_need_the_x_mia_header(app, lina):
+def test_uploads_need_the_x_mia_header(app, aina):
     from mia.auth import COOKIE
-    bare = TestClient(app, cookies={COOKIE: lina.cookies[COOKIE]})
+    bare = TestClient(app, cookies={COOKIE: aina.cookies[COOKIE]})
     assert bare.post("/api/files", content=png(), headers={"Content-Type": "image/png"}).status_code == 403
 
 
-def test_content_must_match_its_type(lina):
-    assert upload(lina, b"<script>alert(1)</script>", "image/png").status_code == 400  # not an image
-    assert upload(lina, b"hello", "application/pdf").status_code == 400  # not a PDF
-    assert upload(lina, b"\xff\xfe\x00bad", "text/plain").status_code == 400  # not UTF-8
-    assert upload(lina, b"<html></html>", "text/html").status_code == 415  # type not accepted
-    assert upload(lina, b"x" * (files.MAX_BYTES + 1), "image/png").status_code == 413
+def test_content_must_match_its_type(aina):
+    assert upload(aina, b"<script>alert(1)</script>", "image/png").status_code == 400  # not an image
+    assert upload(aina, b"hello", "application/pdf").status_code == 400  # not a PDF
+    assert upload(aina, b"\xff\xfe\x00bad", "text/plain").status_code == 400  # not UTF-8
+    assert upload(aina, b"<html></html>", "text/html").status_code == 415  # type not accepted
+    assert upload(aina, b"x" * (files.MAX_BYTES + 1), "image/png").status_code == 413
 
 
-def test_documents_are_downloaded_never_displayed(lina):
-    file_id = upload(lina, "bonjour".encode(), "text/plain", "note.txt").json()["id"]
-    got = lina.get(f"/api/files/{file_id}")
+def test_documents_are_downloaded_never_displayed(aina):
+    file_id = upload(aina, "bonjour".encode(), "text/plain", "note.txt").json()["id"]
+    got = aina.get(f"/api/files/{file_id}")
     assert got.headers["content-disposition"].startswith("attachment") and got.text == "bonjour"
 
 
-def test_a_file_name_is_only_a_label(app, lina):
-    r = upload(lina, "x".encode(), "text/plain", "..%2F..%2Fetc%2Fpasswd")
+def test_a_file_name_is_only_a_label(app, aina):
+    r = upload(aina, "x".encode(), "text/plain", "..%2F..%2Fetc%2Fpasswd")
     assert r.status_code == 200 and r.json()["name"] == "../../etc/passwd"
-    stored = list((files.folder(app.state.store) / "u-lina").iterdir())
+    stored = list((files.folder(app.state.store) / "u-aina").iterdir())
     assert {p.name for p in stored} == {r.json()["id"], r.json()["id"] + ".txt"}  # kept under its id
 
 
-def test_switched_off_features_refuse_uploads(rose):
-    rose.put("/api/settings", json={"features": {"photos": False}})
-    assert upload(rose, png(), "image/png").status_code == 403
-    assert upload(rose, "x".encode(), "text/plain").status_code == 200  # documents still on
-    rose.put("/api/settings", json={"features": {"files": False}})
-    assert upload(rose, "x".encode(), "text/plain").status_code == 403
+def test_switched_off_features_refuse_uploads(zaza):
+    zaza.put("/api/settings", json={"features": {"photos": False}})
+    assert upload(zaza, png(), "image/png").status_code == 403
+    assert upload(zaza, "x".encode(), "text/plain").status_code == 200  # documents still on
+    zaza.put("/api/settings", json={"features": {"files": False}})
+    assert upload(zaza, "x".encode(), "text/plain").status_code == 403
 
 
 # ---------------------------------------------------------------- what the model gets
 
-def test_a_photo_is_shown_to_a_model_that_can_see(app, lina):
+def test_a_photo_is_shown_to_a_model_that_can_see(app, aina):
     seen = spy(app)
-    file_id = upload(lina, png(3000, 2000), "image/png", "grand.png").json()["id"]
-    chat_id, r = send(lina, "c'est quoi ?", [file_id])
+    file_id = upload(aina, png(3000, 2000), "image/png", "grand.png").json()["id"]
+    chat_id, r = send(aina, "c'est quoi ?", [file_id])
     assert r.status_code == 200
     last = seen[0][-1]["content"]
     assert last[0] == {"type": "text", "text": "c'est quoi ?"}
@@ -110,18 +110,18 @@ def test_a_photo_is_shown_to_a_model_that_can_see(app, lina):
     assert img.format == "JPEG" and max(img.size) == files.IMAGE_SIDE  # shrunk
     events = [json.loads(l[6:]) for l in r.text.splitlines() if l.startswith("data: ")]
     assert "[1 photo(s)]" in "".join(e.get("text", "") for e in events)
-    saved = lina.get(f"/api/chats/{chat_id}").json()["messages"]
+    saved = aina.get(f"/api/chats/{chat_id}").json()["messages"]
     assert saved[0]["files"] == [{"id": file_id, "name": "grand.png", "kind": "photo", "mime": "image/png"}]
     # next message: the old photo is only named (the context stays small)
-    lina.post(f"/api/chats/{chat_id}/messages", json={"content": "et sinon ?", "model": "mia-ou"})
+    aina.post(f"/api/chats/{chat_id}/messages", json={"content": "et sinon ?", "model": "mia-ou"})
     assert seen[1][1]["content"] == "c'est quoi ?\n\n[送られた写真：grand.png]"
 
 
-def test_documents_are_read_for_the_model(app, lina):
+def test_documents_are_read_for_the_model(app, aina):
     seen = spy(app)
-    pdf_id = upload(lina, pdf("Facture 42 euros"), "application/pdf", "facture.pdf").json()["id"]
-    txt_id = upload(lina, "Liste : pain, lait".encode(), "text/plain", "courses.txt").json()["id"]
-    _, r = send(lina, "résume", [pdf_id, txt_id])
+    pdf_id = upload(aina, pdf("Facture 42 euros"), "application/pdf", "facture.pdf").json()["id"]
+    txt_id = upload(aina, "Liste : pain, lait".encode(), "text/plain", "courses.txt").json()["id"]
+    _, r = send(aina, "résume", [pdf_id, txt_id])
     assert r.status_code == 200
     text = seen[0][-1]["content"]
     assert "[ドキュメント「facture.pdf」]\nFacture 42 euros" in text
@@ -136,22 +136,22 @@ def test_a_scan_without_text_is_said_unreadable(app, tao):
     assert "PDF sans texte lisible" in seen[0][-1]["content"]
 
 
-def test_photos_are_refused_to_a_model_that_cannot_see(lina):
-    file_id = upload(lina, png(), "image/png").json()["id"]
-    _, r = send(lina, "x", [file_id], model="mao-code")
+def test_photos_are_refused_to_a_model_that_cannot_see(aina):
+    file_id = upload(aina, png(), "image/png").json()["id"]
+    _, r = send(aina, "x", [file_id], model="mao-code")
     assert r.status_code == 400
 
 
-def test_nobody_attaches_someone_elses_file(lina, rose):
-    file_id = upload(lina, png(), "image/png").json()["id"]
-    _, r = send(rose, "x", [file_id])
+def test_nobody_attaches_someone_elses_file(aina, zaza):
+    file_id = upload(aina, png(), "image/png").json()["id"]
+    _, r = send(zaza, "x", [file_id])
     assert r.status_code == 404
 
 
-def test_attaching_needs_the_feature_on_at_send_time(lina):
-    file_id = upload(lina, png(), "image/png").json()["id"]
-    lina.put("/api/settings", json={"features": {"photos": False}})
-    _, r = send(lina, "x", [file_id])
+def test_attaching_needs_the_feature_on_at_send_time(aina):
+    file_id = upload(aina, png(), "image/png").json()["id"]
+    aina.put("/api/settings", json={"features": {"photos": False}})
+    _, r = send(aina, "x", [file_id])
     assert r.status_code == 403
 
 
@@ -167,13 +167,13 @@ def test_photo_orientation_and_metadata(tmp_path):
     assert not out.getexif()  # nothing else from the file is sent
 
 
-def test_a_photo_alone_can_be_sent_but_not_an_empty_message(app, lina):
+def test_a_photo_alone_can_be_sent_but_not_an_empty_message(app, aina):
     seen = spy(app)
-    file_id = upload(lina, png(), "image/png", "vacances.png").json()["id"]
-    chat_id, r = send(lina, "", [file_id])
+    file_id = upload(aina, png(), "image/png", "vacances.png").json()["id"]
+    chat_id, r = send(aina, "", [file_id])
     assert r.status_code == 200 and seen[0][-1]["content"][0] == {"type": "text", "text": ""}
-    assert lina.get(f"/api/chats/{chat_id}").json()["title"] == "vacances.png"
-    _, r = send(lina, "   ", [])
+    assert aina.get(f"/api/chats/{chat_id}").json()["title"] == "vacances.png"
+    _, r = send(aina, "   ", [])
     assert r.status_code == 422
 
 
@@ -189,36 +189,36 @@ def events_of(r):
     return [json.loads(l[6:]) for l in r.text.splitlines() if l.startswith("data: ")]
 
 
-def test_a_truncated_jpeg_is_refused_on_arrival(lina):
-    assert upload(lina, truncated_jpeg(), "image/jpeg", "abimee.jpg").status_code == 400
+def test_a_truncated_jpeg_is_refused_on_arrival(aina):
+    assert upload(aina, truncated_jpeg(), "image/jpeg", "abimee.jpg").status_code == 400
 
 
-def test_a_file_broken_after_upload_ends_in_an_error_answer(app, lina):
-    file_id = upload(lina, png(), "image/png", "ok.png").json()["id"]
-    (files.folder(app.state.store) / "u-lina" / file_id).write_bytes(b"plus une image")  # disk damage, etc.
-    chat_id, r = send(lina, "regarde", [file_id])
+def test_a_file_broken_after_upload_ends_in_an_error_answer(app, aina):
+    file_id = upload(aina, png(), "image/png", "ok.png").json()["id"]
+    (files.folder(app.state.store) / "u-aina" / file_id).write_bytes(b"plus une image")  # disk damage, etc.
+    chat_id, r = send(aina, "regarde", [file_id])
     events = events_of(r)
     assert [e["type"] for e in events][0] == "start" and events[-1]["type"] == "error"
-    saved = lina.get(f"/api/chats/{chat_id}").json()["messages"]
+    saved = aina.get(f"/api/chats/{chat_id}").json()["messages"]
     assert saved[-1]["role"] == "assistant" and saved[-1]["status"] == "error"  # not an empty « partial »
     assert not app.state.slot.busy
 
 
 # ---------------------------------------------------------------- L5a-R2: one budget for the last message's documents
 
-def test_many_long_documents_are_cut_and_the_model_is_told(app, lina):
+def test_many_long_documents_are_cut_and_the_model_is_told(app, aina):
     seen = spy(app)
-    ids = [upload(lina, (f"doc{i} " + "abc " * 15000)[:60000].encode(), "text/plain", f"d{i}.txt").json()["id"]
+    ids = [upload(aina, (f"doc{i} " + "abc " * 15000)[:60000].encode(), "text/plain", f"d{i}.txt").json()["id"]
            for i in range(10)]
-    _, r = send(lina, "Résume ces documents", ids)
+    _, r = send(aina, "Résume ces documents", ids)
     assert events_of(r)[-1]["type"] == "done"
     sent = seen[0][-1]["content"]
     budget = int(app.state.family.models["mia-ou"].context * 0.6 * 3)
     assert len(sent) <= budget + 2000  # labels and notes only on top of the budget (was 600 330)
-    assert "文字だけ読みました。残りは読んでいません" in sent  # the cut document says so (Lina: Japanese)
+    assert "文字だけ読みました。残りは読んでいません" in sent  # the cut document says so (Aina: Japanese)
     assert sent.count("このモデルには長すぎます") >= 8  # the next ones are named, not read
     assert "[ドキュメント「d0.txt」]\ndoc0 abc" in sent
-    assert len(lina.get(f"/api/files/{ids[9]}").content) == 60000  # the original is kept whole
+    assert len(aina.get(f"/api/files/{ids[9]}").content) == 60000  # the original is kept whole
 
 
 def test_small_documents_are_untouched_by_the_budget(app, tao):
@@ -229,7 +229,7 @@ def test_small_documents_are_untouched_by_the_budget(app, tao):
     assert "coupé" not in sent and "non lu" not in sent and all(f"court {i}" in sent for i in range(3))
 
 
-def test_a_document_cut_on_arrival_is_always_said_to_be_incomplete(app, tao, lina):
+def test_a_document_cut_on_arrival_is_always_said_to_be_incomplete(app, tao, aina):
     """Complement to L5a-R2: a document longer than DOCUMENT_CHARS, sent alone to the Mao (big budget)."""
     seen = spy(app)
     original = ("abc " * 24995 + "FIN-DOCUMENT-ORIGINAL").encode()  # 100 001 characters
@@ -242,6 +242,6 @@ def test_a_document_cut_on_arrival_is_always_said_to_be_incomplete(app, tao, lin
     assert tao.get(f"/api/files/{file_id}").content == original  # original intact
     # in Japanese too
     from urllib.parse import quote
-    jid = upload(lina, original, "text/plain", quote("長い.txt")).json()["id"]  # encoded, as the interface does
-    send(lina, "要約して", [jid], model="mao")
+    jid = upload(aina, original, "text/plain", quote("長い.txt")).json()["id"]  # encoded, as the interface does
+    send(aina, "要約して", [jid], model="mao")
     assert f"全100001文字のうち最初の{files.DOCUMENT_CHARS}文字だけ取り込みました" in seen[-1][-1]["content"]

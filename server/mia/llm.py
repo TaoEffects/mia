@@ -97,35 +97,70 @@ def make_backend(settings) -> Backend:
     raise ValueError(f"unknown MIA_LLM backend: {settings.llm}")
 
 
+PRIORITY_INTERACTIVE = 0
+PRIORITY_AGENT = 1
+PRIORITY_BACKGROUND = 2
+
+
 class Slot:
-    """One GPU job, queued by person in round-robin order. Cancellation removes its own waiter."""
+    """One GPU job, queued by priority tier (interactive > agent > background) and round-robin
+    within each tier. Supports active preemption of running background holders when an interactive
+    or agent request arrives, keeping sequential multi-agent work non-blocking for family chats."""
     def __init__(self):
         self._busy = False
-        self._waiters = []
+        self._waiters: list[tuple[int, object, asyncio.Future]] = []
         self._owner = None
+        self._priority: int = PRIORITY_INTERACTIVE
+        self._on_preempt = None
         self._last = None
+        self.preemptions = 0
 
     @property
     def busy(self):
         return self._busy
 
+    def busy_with_other(self, owner) -> bool:
+        """True when another user (not `owner`) currently holds the GPU slot."""
+        return self._busy and (owner is None or self._owner != owner)
+
+    def stats(self) -> dict:
+        return {
+            "busy": self._busy,
+            "owner": str(self._owner) if self._owner is not None else None,
+            "priority": self._priority if self._busy else None,
+            "queue_depth": sum(1 for _, _, f in self._waiters if not f.cancelled()),
+            "preemptions": self.preemptions,
+        }
+
+    def _trigger_preempt_if_needed(self, incoming_priority: int) -> None:
+        if self._busy and self._on_preempt is not None and incoming_priority < self._priority:
+            cb, self._on_preempt = self._on_preempt, None
+            self.preemptions += 1
+            try:
+                cb()
+            except Exception:
+                pass
+
     @asynccontextmanager
-    async def hold(self, owner=None):
-        await self.acquire(owner)
+    async def hold(self, owner=None, *, priority: int = PRIORITY_INTERACTIVE, on_preempt=None):
+        await self.acquire(owner, priority=priority, on_preempt=on_preempt)
         try:
             yield
         finally:
             self.release()
 
-    async def acquire(self, owner=None):
+    async def acquire(self, owner=None, *, priority: int = PRIORITY_INTERACTIVE, on_preempt=None):
         if not self._busy:
-            self._busy, self._owner = True, owner
+            self._busy, self._owner, self._priority, self._on_preempt = True, owner, priority, on_preempt
             return
+        self._trigger_preempt_if_needed(priority)
         future = asyncio.get_running_loop().create_future()
-        entry = (owner, future)
+        entry = (priority, owner, future)
         self._waiters.append(entry)
         try:
             await future
+            self._priority = priority
+            self._on_preempt = on_preempt
         except BaseException:
             if entry in self._waiters:
                 self._waiters.remove(entry)
@@ -133,25 +168,32 @@ class Slot:
                 self.release()  # cancelled just after ownership was transferred
             raise
 
-    async def take_if_free(self):
+    async def take_if_free(self, owner=None, *, priority: int = PRIORITY_BACKGROUND, on_preempt=None):
         if self._busy:
             return False
-        await self.acquire()
+        await self.acquire(owner, priority=priority, on_preempt=on_preempt)
         return True
 
     def release(self):
         self._last = self._owner
-        self._waiters = [entry for entry in self._waiters if not entry[1].cancelled()]
+        self._on_preempt = None
+        self._waiters = [e for e in self._waiters if not e[2].cancelled()]
         if self._waiters:
-            # Move this person's queued work behind every other person already waiting.
-            same = [entry for entry in self._waiters if entry[0] == self._last]
-            others = [entry for entry in self._waiters if entry[0] != self._last]
-            self._waiters = others + same
-            owner, future = self._waiters.pop(0)
+            # Pick highest-priority tier first (0 = interactive, 1 = agent, 2 = background),
+            # then round-robin by owner within that tier.
+            best_prio = min(e[0] for e in self._waiters)
+            tier = [e for e in self._waiters if e[0] == best_prio]
+            rest = [e for e in self._waiters if e[0] != best_prio]
+            same = [e for e in tier if e[1] == self._last]
+            others = [e for e in tier if e[1] != self._last]
+            ordered_tier = others + same
+            prio, owner, future = ordered_tier.pop(0)
+            self._waiters = ordered_tier + rest
             self._owner = owner
+            self._priority = prio
             future.set_result(None)
         else:
-            self._busy, self._owner = False, None
+            self._busy, self._owner, self._priority = False, None, PRIORITY_INTERACTIVE
 
 
 async def wait_out(task: asyncio.Task) -> None:

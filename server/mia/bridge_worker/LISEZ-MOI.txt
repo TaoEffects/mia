@@ -1,0 +1,20 @@
+Mia.bridge — Worker local Mac / Windows pour Mia.gent
+=====================================================
+
+1. Dans Mia > Mia.gent > bouton « + » > Mia.bridge, clique sur « Jumeler cet appareil ».
+2. Note le jeton et la clé HMAC affichés une seule fois.
+3. Dans un terminal sur ton Mac ou PC Windows :
+
+   python3 mia_bridge.py --pair --root "/chemin/vers/ton/projet" --allow-http
+
+   (Sur HTTPS, --allow-http n'est pas nécessaire. Si --root est omis, un sélecteur de dossier s'ouvre.)
+
+4. Les fois suivantes, il suffit de lancer :
+
+   python3 mia_bridge.py
+
+Sécurité :
+- Aucun port entrant ouvert sur ton ordinateur.
+- Accès strictement confiné au dossier choisi (les fichiers .env, clés privées et liens symboliques sortants sont bloqués).
+- Toutes les commandes locales demandent une confirmation explicite dans Mia.gent et tournent dans un environnement isolé (sandbox-exec sur macOS).
+- Les checkpoints locaux sont enregistrés dans ~/.mia-bridge/checkpoints/.

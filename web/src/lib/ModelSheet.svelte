@@ -1,10 +1,13 @@
 <script lang="ts">
+	import BarName from './BarName.svelte';
 	// The model, at the top of the screen: its name in serif; a tap opens big cards on mobile, a compact dropdown
 	// on desktop (what each one is for, how fast). Status polling never initiates a load.
 	import { api, type ModelState, type Settings } from './api';
 	import type { Texts } from './i18n';
 	import Icon from './Icon.svelte';
 	import ModelIcon from './ModelIcon.svelte';
+	import MiaOrb from './MiaOrb.svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import Sheet from './Sheet.svelte';
 
 	let {
@@ -15,7 +18,9 @@
 		answers,
 		onChange,
 		onIntent,
-	}: { settings: Settings; t: Texts; ja: boolean; disabled: boolean; answers: number; onChange: (s: Settings) => void; onIntent: (id: string) => void } = $props();
+		thinking = false,
+	}: { settings: Settings; t: Texts; ja: boolean; disabled: boolean; answers: number; onChange: (s: Settings) => void; onIntent: (id: string) => void; thinking?: boolean } = $props();
+	const desktop = new MediaQuery('(min-width: 1000px)'); // PC: Mia's bead with the model's cat, alive while she writes
 
 	let open = $state(false);
 	let anchor = $state<HTMLButtonElement>();
@@ -59,9 +64,9 @@
 	$effect(() => () => { stopped = true; clearTimeout(timer); });
 </script>
 
-<button class="current" bind:this={anchor} onclick={() => ((open = true), refresh())} {disabled} aria-haspopup="dialog" aria-expanded={open} title={t.chooseModel}>
-	<span class="model-box"><ModelIcon model={current} size="var(--bar-model-icon, 1.2em)" /></span>
-	<span class="name-box"><span class="name serif">{current?.name}</span></span>
+<button class="current bar-button" bind:this={anchor} onclick={() => ((open = true), refresh())} {disabled} aria-haspopup="dialog" aria-expanded={open} title={t.chooseModel}>
+	{#if desktop.current}<MiaOrb model={current} size="1.75rem" {thinking} />{:else}<span class="model-box"><ModelIcon model={current} size="var(--bar-model-icon, 1.2em)" /></span>{/if}
+	<BarName name={current?.name ?? ''} />
 	<span class="model-box"><Icon name="chevron" size={1} /></span>
 </button>
 
@@ -77,7 +82,7 @@
 							<span class="state"><span class="dot {states[m.id] ?? 'asleep'}"></span>{t.modelStates[states[m.id] ?? 'asleep']}</span>
 						</span>
 						{#if (ja ? m.about_ja : m.about) || m.about}<span class="about">{ja ? m.about_ja || m.about : m.about}</span>{/if}
-						{#if m.speed}<span class="speed">≈ {m.speed} tokens/s</span>{/if}</div>
+						{#if m.speed || (m.kind === 'text' && m.context)}<span class="speed">{#if m.speed}≈ {m.speed} tokens/s{/if}{#if m.kind === 'text' && m.context}{#if m.speed} · {/if}{t.contextSize(m.context)}{/if}</span>{/if}</div>
 					</button>
 				</li>
 			{/each}
@@ -85,49 +90,8 @@
 	</Sheet>
 
 <style>
-	.current {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.45rem;
-		/* Only the bar is capped at its normal size (17px root); cards keep the person's setting. */
-		font-size: min(1.2rem, 20.4px);
-		line-height: 1.2;
-		padding: 0.45rem 0.8rem;
-		border-radius: 1.2rem;
-		max-width: 100%;
-	}
-	.current:active {
-		background: var(--tint);
-	}
-	.model-box, .name-box {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		height: 1.2em;
-	}
-	.model-box { flex: none; }
-	.name-box { min-width: 0; }
-	.name {
-		min-width: 0;
-		line-height: 1;
-		text-box: trim-both cap alphabetic;
-		font-size: inherit;
-		font-weight: 500;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	@supports not (text-box: trim-both cap alphabetic) {
-		.name {
-			/* @fontsource-variable/newsreader/files/newsreader-latin-opsz-normal.woff2:
-			   head.unitsPerEm=2000, hhea ascent=1470, descent=-530, lineGap=0,
-			   OS/2.sCapHeight=1340. line-height:1 = (1470+530)/2000.
-			   Trim (ascent-capHeight)/units above, -descent/units below. */
-			margin-top: -0.065em;
-			margin-bottom: -0.265em;
-		}
-	}
+	.model-box { display:flex; align-items:center; justify-content:center; height:1.2em; flex:none; }
+
 	.dot {
 		width: 0.5rem;
 		height: 0.5rem;
@@ -212,15 +176,6 @@
 		font-size: 0.75rem;
 		color: var(--ink-3);
 	}
-	@media (max-width: 400px) {
-		.current {
-			--bar-model-icon: 1em;
-			/* 320px still fits Qwen 3D Coder with the largest text setting. */
-			font-size: min(1.15rem, clamp(16px, 5vw, 19.55px));
-			gap: min(0.25rem, 4.25px);
-			padding-inline: min(0.3rem, 5.1px);
-		}
-	}
 	@media (min-width: 1000px) {
 		h2 { margin: 0.2rem 0 0.65rem; font-size: 1.3rem; }
 		.cards { gap: 0.35rem; }
@@ -231,6 +186,5 @@
 		.title { font-size: 1.1rem; }
 		.about { font-size: 0.8rem; }
 		.state, .speed { font-size: 0.7rem; }
-		.current { padding: 0.2rem 0.65rem; }
 	}
 </style>

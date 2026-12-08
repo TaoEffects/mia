@@ -16,7 +16,7 @@ def migration(tmp_path):
         db.execute("create table chat (id text, user_id text, title text, created_at integer, "
                    "updated_at integer, chat text, archived integer, deleted integer)")
     store = Store(tmp_path / "mia.db")
-    for uid, email in [("tao", "tao@example.org"), ("lina", "lina@example.org")]:
+    for uid, email in [("tao", "tao@example.org"), ("aina", "aina@example.org")]:
         store.upsert_user(id=uid, email=email, name=uid, role="user", password_hash="$2fake")
 
     def add(cid="c", data=None, user="tao", archived=0, deleted=0):
@@ -50,7 +50,7 @@ def test_displayed_branch_regenerations_and_dates(migration):
     assert messages[0]["parent_id"] is None
     assert messages[1]["parent_id"] == messages[0]["id"]
     assert chat["current_id"] == messages[1]["id"]
-    assert store.chat_of("lina", "c") is None
+    assert store.chat_of("aina", "c") is None
 
 
 def test_list_fallback_filters_roles_and_preserves_text(migration):
@@ -91,7 +91,7 @@ def test_unknown_archived_deleted_and_existing_are_skipped(migration, capsys):
     add("archive", archived=1)
     add("deleted", deleted=1)
     add("json-deleted", data={"deleted": True})
-    assert import_chats(str(source), store.path) == {"tao@example.org": [1, 2], "lina@example.org": [0, 0]}
+    assert import_chats(str(source), store.path) == {"tao@example.org": [1, 2], "aina@example.org": [0, 0]}
     original = store.messages_of("ok")
     assert import_chats(str(source), store.path)["tao@example.org"] == [0, 0]
     assert store.messages_of("ok") == original
@@ -104,15 +104,15 @@ def test_message_ids_shared_between_chats_do_not_collide(migration):
     source, store, add = migration
     data = {"messages": [{"id": "reused", "role": "user", "content": "q"}]}
     add("one", data=data)
-    add("two", data=data, user="lina")
-    assert import_chats(str(source), store.path) == {"tao@example.org": [1, 1], "lina@example.org": [1, 1]}
+    add("two", data=data, user="aina")
+    assert import_chats(str(source), store.path) == {"tao@example.org": [1, 1], "aina@example.org": [1, 1]}
     assert store.messages_of("one")[0]["id"] != store.messages_of("two")[0]["id"]
 
 
 def test_dry_run_cli_does_not_change_any_file(migration, monkeypatch, capsys):
     source, store, add = migration
     add()
-    add("lina", user="lina")
+    add("aina", user="aina")
     before = {p: (p.read_bytes(), p.stat().st_mode, p.stat().st_mtime_ns)
               for p in source.parent.iterdir() if p.is_file()}
     monkeypatch.setenv("MIA_DB", str(store.path))
@@ -122,7 +122,7 @@ def test_dry_run_cli_does_not_change_any_file(migration, monkeypatch, capsys):
     assert before == after
     out = capsys.readouterr().out
     assert "tao@example.org : 1 conversations, 2 messages à importer (dry-run)" in out
-    assert "lina@example.org : 1 conversations, 2 messages" in out
+    assert "aina@example.org : 1 conversations, 2 messages" in out
     assert not store.chats_of("tao")
 
 
@@ -153,12 +153,12 @@ def test_broken_history_is_reported_not_silently_replaced(migration, history, ca
 def test_conversation_transaction_rolls_back_all_messages(migration, capsys):
     source, store, add = migration
     add()
-    add("valid", user="lina")
+    add("valid", user="aina")
     with store.connect() as db:
         db.executescript("""create trigger refuse_second before insert on messages
             when new.chat_id = 'c' and new.role = 'assistant'
             begin select raise(ABORT, 'synthetic failure'); end;""")
-    assert import_chats(str(source), store.path) == {"tao@example.org": [0, 0], "lina@example.org": [1, 2]}
+    assert import_chats(str(source), store.path) == {"tao@example.org": [0, 0], "aina@example.org": [1, 2]}
     assert store.chat_of("tao", "c") is None and store.messages_of("c") == []
     assert "synthetic failure" in capsys.readouterr().err
 
@@ -212,7 +212,7 @@ def test_dry_run_reads_committed_wal_without_touching_sidecars(migration):
         before = {p: (p.read_bytes(), p.stat().st_mode, p.stat().st_mtime_ns)
                   for p in source.parent.iterdir() if p.is_file()}
         assert import_chats(str(source), store.path, dry_run=True) == {
-            "tao@example.org": [2, 4], "lina@example.org": [0, 0], "wal@example.org": [0, 0]}
+            "tao@example.org": [2, 4], "aina@example.org": [0, 0], "wal@example.org": [0, 0]}
         after = {p: (p.read_bytes(), p.stat().st_mode, p.stat().st_mtime_ns)
                  for p in source.parent.iterdir() if p.is_file()}
         assert before == after
@@ -222,9 +222,9 @@ def test_existing_chat_of_another_owner_is_never_overwritten(migration):
     source, store, add = migration
     add()
     with store.connect() as db:
-        db.execute("insert into chats values ('c', 'lina', 'conversation Mia', null, 1, 2)")
+        db.execute("insert into chats (id, user_id, title, current_id, created_at, updated_at) values ('c', 'aina', 'conversation Mia', null, 1, 2)")
     assert import_chats(str(source), store.path)["tao@example.org"] == [0, 0]
-    assert store.chat_of("lina", "c")["title"] == "conversation Mia"
+    assert store.chat_of("aina", "c")["title"] == "conversation Mia"
     assert store.messages_of("c") == []
 
 

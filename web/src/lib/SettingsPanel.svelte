@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { fileError, errorText } from './errors';
 	import AccountSettings from './AccountSettings.svelte';
+	import MemorySettings from './MemorySettings.svelte';
 	import FamilySettings from './FamilySettings.svelte';
 	import PersonAvatar from './PersonAvatar.svelte';
 	// Réglages, in three tabs (bar at the bottom, under the thumb):
@@ -11,6 +12,8 @@
 	import { applyTextSize } from './text-size';
 	import type { TextSize } from './api';
 	import MailSettings from './MailSettings.svelte';
+	import BridgeSheet from './BridgeSheet.svelte';
+	import WorkspaceShortcuts from './WorkspaceShortcuts.svelte';
 	import Icon, { type IconName } from './Icon.svelte';
 	import Sheet from './Sheet.svelte';
 	import { api, type Feature, type Settings, type SettingsPatch, type User } from './api';
@@ -25,7 +28,10 @@
 		onClose,
 		onLogout,
 		onUserChange,
-	}: { open: boolean; settings: Settings; user: User; t: Texts; onChange: (s: Settings) => void; onClose: () => void; onLogout: () => void; onUserChange: (u: User) => void } =
+		onGallery = () => {},
+		onPapers = () => {},
+		onAgent = () => {},
+	}: { open: boolean; settings: Settings; user: User; t: Texts; onChange: (s: Settings) => void; onClose: () => void; onLogout: () => void; onUserChange: (u: User) => void; onGallery?: () => void; onPapers?: () => void; onAgent?: () => void } =
 		$props();
 
 	type Tab = 'moi' | 'mia' | 'avance';
@@ -33,6 +39,20 @@
 	let tab = $state<Tab>('mia');
 	const index = $derived(TABS.findIndex(([key]) => key === tab));
 	const ja = $derived(user.locale.toLowerCase().startsWith('ja'));
+	let bridgeOpen = $state(false);
+	let browserNotice = $state('');
+	let browserClearing = $state(false);
+	async function clearBrowserProfile() {
+		browserClearing = true; browserNotice = '';
+		try {
+			await api.browserClearProfile();
+			browserNotice = ja ? 'ブラウザのデータを消去しました。' : 'Données de navigation effacées.';
+		} catch {
+			browserNotice = ja ? '消去できませんでした。' : 'Impossible d’effacer les données navigateur.';
+		} finally {
+			browserClearing = false;
+		}
+	}
 	const TOOL_ICONS: Record<Feature, IconName> = { web: 'web', reflexion: 'spark', images: 'brush', lecture: 'scan', papiers: 'folder', annonces: 'tag', demarches: 'building', pdf: 'file', devis: 'receipt', mail: 'mail', photos: 'camera', files: 'file' };
 	let error = $state('');
 	let photoInput = $state<HTMLInputElement>();
@@ -84,9 +104,36 @@
 	async function pickColour(id: string) {
 		await save({ colour: id });
 	}
+
+	// Message d'accueil (05/12): one line for the whole day, or one per moment (morning, afternoon, evening).
+	// Empty = the usual greeting (famille.toml's, else Mia's own).
+	const who = $derived(user.display_name || user.name);
+	const SLOT_HOURS = [8, 14, 20];
+	const nowSlot = (() => { const h = new Date().getHours(); return h >= 5 && h < 12 ? 0 : h >= 12 && h < 18 ? 1 : 2; })();
+	let helloMode = $state<1 | 3>(3);
+	let helloDraft = $state(['', '', '']);
+	let helloSaved = $state(false);
+	const helloKey = $derived(JSON.stringify(settings.hello_custom ?? []));
+	$effect(() => {
+		const own: string[] = JSON.parse(helloKey); // only when the saved lines change, not at every other setting
+		helloMode = own.length === 1 ? 1 : 3;
+		helloDraft = [own[0] ?? '', own[1] ?? '', own[2] ?? ''];
+	});
+	function helloPlaceholder(i: number) {
+		const slot = helloMode === 1 ? nowSlot : i;
+		const family = settings.hello_family ?? [];
+		return (family.length ? family[family.length === 3 ? slot : 0] : '') || t.greeting(who, SLOT_HOURS[slot]);
+	}
+	const helloPreview = $derived((helloMode === 1 ? helloDraft[0] : helloDraft[nowSlot]).trim() || helloPlaceholder(helloMode === 1 ? 0 : nowSlot));
+	async function saveHello(lines?: string[]) {
+		const value = lines ?? (helloMode === 1 ? [helloDraft[0]] : [...helloDraft]).map((l) => l.trim());
+		const saved = await save({ hello: value.some(Boolean) ? value : [] });
+		if (saved) { helloSaved = true; setTimeout(() => (helloSaved = false), 1600); }
+	}
 </script>
 
 <Sheet {open} full centered label={t.settings} {onClose}>
+	<div class="body">
 	<header>
 		<h2 class="serif">{t.settings.toLowerCase()}</h2>
 		<button class="round" onclick={onClose} aria-label={t.close}><Icon name="x" /></button>
@@ -108,6 +155,27 @@
 						{#if settings.avatar}<button class="option" disabled={photoBusy} onclick={() => photo()}>{t.personal.remove}</button>{/if}
 					</div>
 					<AccountSettings {user} {onUserChange} />
+					<MemorySettings visible={open && tab === 'moi'} {ja} />
+					<h3>{t.look.hello}</h3>
+					<div class="hello">
+						<p class="note">{t.look.helloHint}</p>
+						<div class="seg" role="group" aria-label={t.look.hello} style:--index={helloMode === 1 ? 0 : 1}>
+							<span class="thumb"></span>
+							<button class:on={helloMode === 1} aria-pressed={helloMode === 1} onclick={() => (helloMode = 1)}>{t.look.helloModes.one}</button>
+							<button class:on={helloMode === 3} aria-pressed={helloMode === 3} onclick={() => (helloMode = 3)}>{t.look.helloModes.day}</button>
+						</div>
+						{#each { length: helloMode } as _, i (i)}
+							<label class="hello-line">
+								<span>{helloMode === 1 ? t.look.helloAllDay : t.look.helloSlots[i]}</span>
+								<input bind:value={helloDraft[i]} maxlength="60" placeholder={helloPlaceholder(i)} onkeydown={(e) => e.key === 'Enter' && saveHello()} />
+							</label>
+						{/each}
+						<div class="hello-preview"><small>{t.look.helloPreview}</small><span class="serif">{helloPreview}</span></div>
+						<div class="hello-actions">
+							<button class="option save-hello" class:on={helloSaved} onclick={() => saveHello()}>{helloSaved ? t.look.helloSaved : t.look.helloSave}</button>
+							{#if settings.hello_custom?.length}<button class="link" onclick={() => saveHello([])}>{t.look.helloReset}</button>{/if}
+						</div>
+					</div>
 					<h3>{t.personal.appearance}</h3>
 					<div class="choice" aria-label={t.personal.theme}>
 						{#each ['auto', 'light', 'dark'] as const as theme (theme)}
@@ -180,6 +248,23 @@
 							{/each}
 						</div>
 					{/if}
+					<WorkspaceShortcuts {settings} {t} {ja} {onChange} {onGallery} {onPapers} {onAgent} />
+					<h3>{ja ? 'インタラクティブブラウザ・Mia.bridge' : 'Navigateur interactif & Mia.bridge'}</h3>
+					<div class="card list">
+						<label class="row">
+							<span class="tool-icon"><Icon name="web" /></span>
+							<span class="text">
+								<strong>{ja ? 'インタラクティブブラウザ' : 'navigateur interactif'}</strong>
+								<small>{ja ? '動的サイトやフォーム操作に分離ブラウザを使う。' : 'permet à Mia de naviguer sur un site dynamique dans un profil isolé.'}</small>
+							</span>
+							<input type="checkbox" role="switch" checked={settings.browser_enabled !== false} onchange={(e) => save({ browser_enabled: e.currentTarget.checked }, e.currentTarget)} />
+						</label>
+					</div>
+					<div class="choice" style="margin-top:.55rem">
+						<button class="option" onclick={() => (bridgeOpen = true)}>{ja ? 'Mia.bridge (Mac / Windows)' : 'Mia.bridge (Mac / Windows)'}</button>
+						<button class="option" disabled={browserClearing} onclick={clearBrowserProfile}>{ja ? 'ブラウザデータを消去' : 'Effacer les données navigateur'}</button>
+					</div>
+					{#if browserNotice}<p class="note" role="status">{browserNotice}</p>{/if}
 				{:else}
 					{#if user.role === 'admin'}<FamilySettings {user} visible={open && tab === 'avance'} />{/if}
 					<p class="note">{t.toolsAuto}</p>
@@ -201,15 +286,17 @@
 		</div>
 	</div>
 
-	<nav class="tabs glass" aria-label={t.settings}>
-		<div class="tab-track"><span class="pill" style:transform={`translateX(${index * 100}%)`}></span></div>
+	<nav class="tabs glass" aria-label={t.settings} style:--index={index}>
+		<div class="tab-track"><span class="pill"></span></div>
 		{#each TABS as [key, icon] (key)}
 			<button class:on={tab === key} onclick={() => (tab = key)} aria-pressed={tab === key}>
 				<Icon name={icon} /><span>{t.tabs[key]}</span>
 			</button>
 		{/each}
 	</nav>
+	</div>
 </Sheet>
+<BridgeSheet open={bridgeOpen} {ja} onClose={() => (bridgeOpen = false)} />
 
 <style>
 	.photo-actions { margin: .6rem 0; }
@@ -472,6 +559,7 @@
 		height: 100%;
 		border-radius: max(0px, calc(var(--tab-corner) - 0.3rem - 0.5px));
 		background: var(--tint);
+		transform: translateX(calc(var(--index) * 100%));
 		transition: transform .5s var(--spring);
 	}
 	.tabs button {
@@ -488,8 +576,121 @@
 	.tabs button.on {
 		color: var(--accent-ink);
 	}
-	@media (min-width: 1000px) {
-		header { padding-left: 1.1rem; }
-		h3 { margin-left: 0; margin-right: 0; }
+	/* keyboard open on a phone: the tabs would float over the title (small iPhone SE screen); they come back with it closed */
+	@media (max-width: 999px) {
+		:global(:root[data-keyboard]) .tabs { display: none; }
 	}
+	/* message d'accueil */
+	.body { display: contents; }
+	.hello .note { margin: 0 0.3rem 0.8rem; font-size: 0.85rem; }
+	.seg {
+		position: relative;
+		display: inline-grid;
+		grid-template-columns: 1fr 1fr;
+		padding: 3px;
+		margin: 0 0 0.7rem;
+		border-radius: 1.2rem;
+		background: color-mix(in oklab, var(--ink) 7%, transparent);
+	}
+	.seg .thumb {
+		position: absolute;
+		top: 3px;
+		bottom: 3px;
+		left: 3px;
+		width: calc(50% - 3px);
+		border-radius: 1rem;
+		background: var(--surface);
+		box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+		transform: translateX(calc(var(--index) * 100%));
+		transition: transform 0.5s var(--spring);
+	}
+	.seg button { position: relative; z-index: 1; padding: 0.45rem 0.9rem; border-radius: 1rem; font-size: 0.85rem; color: var(--ink-2); }
+	.seg button.on { color: var(--ink); }
+	.hello-line { display: grid; grid-template-columns: 6.5rem 1fr; align-items: center; gap: 0.8rem; padding: 0.25rem 0.3rem; font-size: 0.88rem; color: var(--ink-2); }
+	.hello-line input {
+		min-width: 0;
+		height: 2.5rem;
+		padding: 0 0.9rem;
+		border: 0.5px solid var(--line);
+		border-radius: 1.2rem;
+		background: var(--card);
+		color: var(--ink);
+		font: inherit;
+		outline: 0;
+		transition: box-shadow 0.25s, border-color 0.25s;
+	}
+	.hello-line input:focus { border-color: color-mix(in oklab, var(--accent) 50%, var(--line)); box-shadow: 0 0 0 4px var(--tint); }
+	.hello-line input::placeholder { color: var(--ink-3); }
+	.hello-preview {
+		position: relative;
+		margin: 0.8rem 0 0.7rem;
+		padding: 1.6rem 1rem 1.1rem;
+		border-radius: 1.3rem;
+		text-align: center;
+		background: color-mix(in oklab, var(--ink) 4%, transparent);
+	}
+	.hello-preview small { position: absolute; top: 0.55rem; left: 0.9rem; font-size: 0.7rem; color: var(--ink-3); }
+	.hello-preview .serif { font-size: 1.6rem; overflow-wrap: anywhere; }
+	.hello-actions { display: flex; align-items: center; gap: 0.8rem; }
+	.save-hello { padding: 0.6rem 1.2rem; text-align: center; }
+
+	/* ------------------------------------------------------------------ PC (05/12): rubriques en colonne à gauche,
+	   réglages en lignes, lentilles de verre qui glissent (la maquette validée) */
+	@media (min-width: 1000px) {
+		.body {
+			display: grid;
+			flex: 1;
+			min-height: 0;
+			grid-template-columns: 13rem 1fr;
+			grid-template-rows: auto 1fr;
+		}
+		header { grid-column: 1; grid-row: 1; padding: 1.3rem 1.2rem 0.8rem 1.4rem; border-right: 1px solid var(--line); }
+		header .round { position: absolute; z-index: 3; top: 0.9rem; right: 0.9rem; }
+		h2 { font-size: 1.5rem; font-weight: 400; }
+		.tabs {
+			position: relative;
+			grid-column: 1;
+			grid-row: 2;
+			left: auto;
+			bottom: auto;
+			transform: none;
+			display: flex;
+			flex-direction: column;
+			align-self: stretch;
+			width: auto;
+			padding: 0 0.6rem;
+			border: 0;
+			border-right: 1px solid var(--line);
+			border-radius: 0;
+			background: none !important; /* not the phone's glass bar (.tabs.glass in app.css) */
+			box-shadow: none;
+		}
+		.tab-track { inset: 0 0.6rem auto; height: calc(3 * 2.5rem); }
+		.pill { height: calc(100% / 3); width: 100%; border-radius: 1.25rem; background: var(--lens); box-shadow: var(--lens-shadow); transform: translateY(calc(var(--index) * 100%)); transition: transform 0.55s var(--spring-soft); }
+		.tabs button { display: flex; align-items: center; gap: 0.65rem; height: 2.5rem; padding: 0 0.8rem; border-radius: 1.25rem; font-size: 0.88rem; }
+		.tabs button.on { color: var(--ink); }
+		.tabs button:active:not(:disabled) { transform: none; }
+		.pages { grid-column: 2; grid-row: 1 / 3; }
+		.track { display: block; width: 100%; transform: none !important; transition: none; }
+		section { display: none; height: 100%; padding: 1.6rem 2rem 2.5rem; opacity: 1; -webkit-mask-image: none; mask-image: none; }
+		section.active { display: block; animation: pane-in 0.4s var(--ease-out) both; }
+		h3 { margin: 1.7rem 0 0.5rem; letter-spacing: 0; font-size: 0.76rem; }
+		section > h3:first-child { margin-top: 0; }
+		.card { background: none; border: 0; border-radius: 0; }
+		.who { padding: 0.4rem 0; }
+		.list { padding: 0; }
+		.row { padding: 0.8rem 0; }
+		.option { background: color-mix(in oklab, var(--ink) 5%, transparent); border: 0; border-radius: 1.25rem; transition: background-color 0.25s, box-shadow 0.25s, transform 0.35s var(--spring-soft); }
+		.option:hover:not(:disabled) { background: var(--hover-lens); }
+		.option.on { background: var(--lens); box-shadow: var(--lens-shadow); }
+		.seg .thumb { background: var(--lens); box-shadow: var(--lens-shadow); transition: transform 0.55s var(--spring-soft); }
+		.hello-line input { background: color-mix(in oklab, var(--ink) 6%, transparent); border-color: transparent; }
+		.hello-line input:focus { background: var(--lens); box-shadow: var(--lens-shadow), 0 0 0 4px color-mix(in oklab, var(--accent) 16%, transparent); border-color: transparent; }
+		/* the switch's knob stretches while pressed */
+		.row input::after { transition: transform 0.5s var(--spring-soft), width 0.3s var(--spring-soft); }
+		.row input:active::after { width: 1.75rem; }
+		.row input:checked:active::after { transform: translateX(0.75rem); }
+		.leave { margin-left: 0; }
+	}
+	@keyframes pane-in { from { opacity: 0; transform: translateY(8px); } }
 </style>

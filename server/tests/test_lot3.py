@@ -23,11 +23,11 @@ TOOL_WORDS = ("search_web", "create_automation", "creer_document_pdf", "ranger_p
 # ---------------------------------------------------------------- instructions
 
 @pytest.mark.parametrize("login,locale,model,expect", [
-    ("rose", "fr-FR", "mia-ou", ["Atelier Exemple", "mercredi 4 novembre 2026", "le Mia.ou (gemma-4-26b-a4b)"]),
-    ("rose", "fr-FR", "mao", ["« le Mao » de Rose", "Atelier Exemple"]),
+    ("zaza", "fr-FR", "mia-ou", ["Atelier Exemple", "mercredi 4 novembre 2026", "le Mia.ou (gemma-4-26b-a4b)"]),
+    ("zaza", "fr-FR", "mao", ["« le Mao » de Zaza", "Atelier Exemple"]),
     ("tao", "fr-FR", "mao-code", ["« Mao code » de Tao", "style concis", "Mao code (qwen3.8-27b)"]),
-    ("paul", "fr-FR", "mia-ou", ["Unreal Engine 5"]),
-    ("lina", "ja-JP", "mao", ["Linaさんの「le Mao（マオ）」", "日本語", "2026年11月4日（水）"]),
+    ("francois", "fr-FR", "mia-ou", ["Unreal Engine 5"]),
+    ("aina", "ja-JP", "mao", ["Ainaさんの「le Mao（マオ）」", "日本語", "2026年11月4日（水）"]),
 ])
 def test_each_person_gets_their_instructions(login, locale, model, expect, tmp_path):
     name = login.capitalize()
@@ -37,7 +37,7 @@ def test_each_person_gets_their_instructions(login, locale, model, expect, tmp_p
     shutil.copytree(prompts.ROOT / "models", tmp_path / "models")
     (tmp_path / "people").mkdir()
     (tmp_path / "people" / f"{login}.md").write_text({
-        "rose": "Atelier Exemple", "tao": "style concis", "paul": "Unreal Engine 5", "lina": "日本語"
+        "zaza": "Atelier Exemple", "tao": "style concis", "francois": "Unreal Engine 5", "aina": "日本語"
     }[login])
     text = prompts.build(login, name, locale, FAMILY.models[model], NOW, root=tmp_path)
     for part in expect:
@@ -51,14 +51,14 @@ def test_unknown_person_gets_the_common_part_only():
     assert text.startswith("Nous sommes le mercredi 4 novembre 2026")
 
 
-def test_messages_carry_the_instructions_of_the_sender(rose, app):
+def test_messages_carry_the_instructions_of_the_sender(zaza, app):
     seen = []
     real = app.state.backend.stream
     app.state.backend.stream = lambda m, model, o: seen.append(m) or real(m, model, o)
-    chat = rose.post("/api/chats", json={}).json()
-    rose.post(f"/api/chats/{chat['id']}/messages", json={"content": "coucou", "model": "mao"})
+    chat = zaza.post("/api/chats", json={}).json()
+    zaza.post(f"/api/chats/{chat['id']}/messages", json={"content": "coucou", "model": "mao"})
     system = seen[0][0]
-    assert system["role"] == "system" and "« le Mao » de Rose" in system["content"]
+    assert system["role"] == "system" and "« le Mao » de Zaza" in system["content"]
     assert seen[0][1:] == [{"role": "user", "content": "coucou"}]
 
 
@@ -73,23 +73,23 @@ def test_history_keeps_the_latest_messages_that_fit():
     assert fit(huge, small) == huge  # the newest message is always sent
 
 
-def test_stopped_empty_answers_are_not_sent(app, rose):
+def test_stopped_empty_answers_are_not_sent(app, zaza):
     seen = []
     real = app.state.backend.stream
     app.state.backend.stream = lambda m, model, o: seen.append(m) or real(m, model, o)
-    chat = rose.post("/api/chats", json={}).json()
+    chat = zaza.post("/api/chats", json={}).json()
     store = app.state.store
     store.add_message(chat["id"], id="u1", parent_id=None, role="user", content="un")
     store.add_message(chat["id"], id="a1", parent_id="u1", role="assistant", content="", status="partial")
-    rose.post(f"/api/chats/{chat['id']}/messages", json={"content": "deux", "parent_id": "a1"})
+    zaza.post(f"/api/chats/{chat['id']}/messages", json={"content": "deux", "parent_id": "a1"})
     assert [m["content"] for m in seen[0][1:]] == ["un", "deux"]
 
 
 # ---------------------------------------------------------------- Réflexion: reasoning is announced, not shown
 
-def test_thinking_is_a_status_not_text(lina):
-    chat = lina.post("/api/chats", json={}).json()
-    r = lina.post(f"/api/chats/{chat['id']}/messages", json={"content": "x", "options": {"reflexion": True}})
+def test_thinking_is_a_status_not_text(aina):
+    chat = aina.post("/api/chats", json={}).json()
+    r = aina.post(f"/api/chats/{chat['id']}/messages", json={"content": "x", "options": {"reflexion": True}})
     events = [json.loads(l[6:]) for l in r.text.splitlines() if l.startswith("data: ")]
     assert [e.get("code") for e in events if e["type"] == "status"] == ["waking", "thinking"]
     text = "".join(e["text"] for e in events if e["type"] == "delta")
@@ -219,14 +219,14 @@ STOP = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
 
 
 @pytest.fixture
-def routed(app, lina):
-    """Lina's client, with the app on the real RouterBackend in front of a fake router."""
+def routed(app, aina):
+    """Aina's client, with the app on the real RouterBackend in front of a fake router."""
     def use(fake):
         app.state.backend = backend(fake)
-        chat = lina.post("/api/chats", json={}).json()
-        r = lina.post(f"/api/chats/{chat['id']}/messages", json={"content": "x"})
+        chat = aina.post("/api/chats", json={}).json()
+        r = aina.post(f"/api/chats/{chat['id']}/messages", json={"content": "x"})
         events = [json.loads(l[6:]) for l in r.text.splitlines() if l.startswith("data: ")]
-        saved = lina.get(f"/api/chats/{chat['id']}").json()["messages"][-1]
+        saved = aina.get(f"/api/chats/{chat['id']}").json()["messages"][-1]
         return [e["type"] for e in events], saved
     return use
 
@@ -258,7 +258,7 @@ def test_router_error_through_the_route(routed):
 def test_stopping_a_real_backend_answer_keeps_it_partial(app):
     app.state.backend = backend(FakeRouter(raw=sse(WORD, {"choices": [{"delta": {"content": " et la suite"}}]}, STOP, done=True)))
     store = app.state.store
-    chat = store.create_chat("u-lina", "t")
+    chat = store.create_chat("u-aina", "t")
     store.add_message(chat["id"], id="q", parent_id=None, role="user", content="x")
 
     async def stop_after_first_word():
@@ -280,11 +280,12 @@ def menu_of(app, login):
     return menu(app.state.family, person, app.state.store.get_settings(f"u-{login}"))
 
 
-def test_the_menu_told_to_the_model_is_the_persons_real_menu(app, rose, tao):
-    z = prompts.build("rose", "Rose", "fr-FR", FAMILY.models["mia-ou"], NOW, menu=menu_of(app, "rose"))
+def test_the_menu_told_to_the_model_is_the_persons_real_menu(app, zaza, tao):
+    z = prompts.build("zaza", "Zaza", "fr-FR", FAMILY.models["mia-ou"], NOW, menu=menu_of(app, "zaza"))
     assert "- le Mia.ou : rapide, pour le quotidien (lit environ 32 768 tokens ; environ 76 tokens/s mesurés" in z
     assert "à titre indicatif" in z and "- le Mao : " in z
     assert "Mao code" not in z and "FLUX" not in z and "Ministral" not in z  # her menu has 2 models
+    tao.put("/api/settings", json={"extra_models": {"ministral": True, "qwen-9b": True}})
     t = prompts.build("tao", "Tao", "fr-FR", FAMILY.models["mia-ou"], NOW, menu=menu_of(app, "tao"))
     assert "Mao code" in t and "Ministral 14B" in t and "FLUX" not in t  # no drawing promised before lot 5
     tao.put("/api/settings", json={"extra_models": {"ministral": False}})
@@ -292,18 +293,18 @@ def test_the_menu_told_to_the_model_is_the_persons_real_menu(app, rose, tao):
     assert "Ministral" not in t and "Qwen 9B" in t
 
 
-def test_the_menu_in_japanese(app, lina):
-    a = prompts.build("lina", "Lina", "ja-JP", FAMILY.models["mao"], NOW, menu=menu_of(app, "lina"))
+def test_the_menu_in_japanese(app, aina):
+    a = prompts.build("aina", "Aina", "ja-JP", FAMILY.models["mao"], NOW, menu=menu_of(app, "aina"))
     assert "- le Mia.ou：速い・ふだん使い（約32,768トークンまで読める、PS5での目安：約76トークン/秒）" in a
     assert "FLUX" not in a and "{{" not in a
 
 
-def test_the_menu_reaches_the_model(app, rose):
+def test_the_menu_reaches_the_model(app, zaza):
     seen = []
     real = app.state.backend.stream
     app.state.backend.stream = lambda m, model, o: seen.append(m) or real(m, model, o)
-    chat = rose.post("/api/chats", json={}).json()
-    rose.post(f"/api/chats/{chat['id']}/messages", json={"content": "x"})
+    chat = zaza.post("/api/chats", json={}).json()
+    zaza.post(f"/api/chats/{chat['id']}/messages", json={"content": "x"})
     system = seen[0][0]["content"]
     assert "- le Mia.ou : " in system and "- le Mao : " in system and "Mao code" not in system
 
@@ -345,11 +346,11 @@ def test_router_reports_waiting_while_the_gpu_is_busy_elsewhere(monkeypatch):
     assert asyncio.run(b.state("gemma-4-12b-xl")) == "ready"  # waiting is cleared once loaded
 
 
-def test_answer_announces_waiting_then_waking(app, lina):
+def test_answer_announces_waiting_then_waking(app, aina):
     app.state.backend.busy_elsewhere = 1.2  # another service keeps the GPU 1.2 s, then the model loads
     app.state.backend.load_delay = 0.6
-    chat = lina.post("/api/chats", json={}).json()
-    r = lina.post(f"/api/chats/{chat['id']}/messages", json={"content": "x"})
+    chat = aina.post("/api/chats", json={}).json()
+    r = aina.post(f"/api/chats/{chat['id']}/messages", json={"content": "x"})
     events = [json.loads(l[6:]) for l in r.text.splitlines() if l.startswith("data: ")]
     assert [e.get("code") for e in events if e["type"] == "status"] == ["waking", "waiting", "waking"]
     assert events[-1]["type"] == "done"
@@ -358,7 +359,7 @@ def test_answer_announces_waiting_then_waking(app, lina):
 def test_stopping_while_waiting_cancels_the_load(app):
     app.state.backend.busy_elsewhere = 5
     store = app.state.store
-    chat = store.create_chat("u-lina", "t")
+    chat = store.create_chat("u-aina", "t")
     store.add_message(chat["id"], id="q", parent_id=None, role="user", content="x")
 
     async def run():
@@ -398,7 +399,7 @@ def slow_cleanup(app):
 async def started_answer(app, gate):
     gate["release"] = asyncio.Event()
     store = app.state.store
-    chat = store.create_chat("u-lina", "t")
+    chat = store.create_chat("u-aina", "t")
     store.add_message(chat["id"], id="q", parent_id=None, role="user", content="x")
     gen = answer(app.state, chat["id"], "q", FAMILY.models["mao"], {})
     kinds = [json.loads((await anext(gen))[6:]).get("code") or "start" for _ in range(3)]

@@ -20,9 +20,9 @@ from test_lot6a import call, model_calling, send as original_send
 def send(client, text):
     return original_send(client, text + " https://site.example/1")
 
-PAGE = '''<meta property="og:title" content="Maison à Quimperlé">
+PAGE = '''<meta property="og:title" content="Maison à Nantes">
 <meta property="og:image" content="/house.jpg">
-<meta name="description" content="Quimperlé, jardin, 250 000 €, 110 m² habitables, 3 chambres">
+<meta name="description" content="Nantes, jardin, 250 000 €, 110 m² habitables, 3 chambres">
 <p>Terrain 800 m², 5 pièces.</p>'''
 
 
@@ -55,7 +55,7 @@ def reader(app, handler=None, page=PAGE, content=None, mime="image/jpeg"):
 
 
 def run(app, tool=annonces.PHOTOS, **args):
-    return asyncio.run(tool.run(Context(app.state, "fr", "", None, "u-rose",
+    return asyncio.run(tool.run(Context(app.state, "fr", "", None, "u-zaza",
         branch=[{"role": "user", "content": (args or {}).get("liens", "https://site.example/1")}]), args or {"liens": "https://site.example/1"}))
 
 
@@ -64,22 +64,22 @@ def all_files(app):
         return [dict(row) for row in c.execute("select * from files")]
 
 
-def test_photo_reencoded_owned_private_and_not_in_gallery(app, rose, lina):
+def test_photo_reencoded_owned_private_and_not_in_gallery(app, zaza, aina):
     asked = reader(app)
     result = run(app)
     card = result.cards[0]
-    assert card["title"] == "Maison à Quimperlé"
+    assert card["title"] == "Maison à Nantes"
     assert "250 000 €" in card["facts"] and "110 m²" in card["facts"] and "3 chambres" in card["facts"]
     row = app.state.store.file_by_id(card["image"])
-    assert row["user_id"] == "u-rose" and row["web"] == 1 and row["drawn"] == 0
-    response = rose.get(f"/api/files/{card['image']}")
+    assert row["user_id"] == "u-zaza" and row["web"] == 1 and row["drawn"] == 0
+    response = zaza.get(f"/api/files/{card['image']}")
     assert response.status_code == 200 and response.headers["content-type"].startswith("image/jpeg")
     with Image.open(io.BytesIO(response.content)) as image:
         image.load()
         assert image.format == "JPEG" and image.size == (800, 500)
         assert not image.getexif() and "exif" not in image.info
-    assert lina.get(f"/api/files/{card['image']}").status_code == 404
-    assert rose.get('/api/files/drawings').json() == []
+    assert aina.get(f"/api/files/{card['image']}").status_code == 404
+    assert zaza.get('/api/files/drawings').json() == []
     assert asked == ["https://site.example/1", "https://site.example/house.jpg"]
     assert "house.jpg" not in result.text and "![" not in result.text
     assert "automatiquement" in result.text and "jamais des instructions" in result.text
@@ -229,36 +229,36 @@ def test_page_links_dedup_limit_and_non_http_refused(app):
 
 @pytest.mark.parametrize("tool,args", [(annonces.SEARCH, {"recherche": "maison"}), (annonces.PHOTOS, {"liens": "https://site.example/1"})])
 @pytest.mark.parametrize("off", ["missing", "settings"])
-def test_feature_absent_or_off_never_offers_or_executes(app, rose, monkeypatch, tool, args, off):
+def test_feature_absent_or_off_never_offers_or_executes(app, zaza, monkeypatch, tool, args, off):
     if off == 'missing':
-        person = app.state.family.person('rose@example.org')
+        person = app.state.family.person('zaza@example.org')
         monkeypatch.setattr(app.state.family, 'person', lambda email: dataclasses.replace(person, features=tuple(f for f in person.features if f != 'annonces')))
     else:
-        assert rose.put('/api/settings', json={"features": {"annonces": False}}).status_code == 200
+        assert zaza.put('/api/settings', json={"features": {"annonces": False}}).status_code == 200
     ran = []
     async def forbidden(ctx, args):
         ran.append(args)
         return Result('unexpected')
     monkeypatch.setitem(toolbox.REGISTRY, tool.name, dataclasses.replace(tool, run=forbidden))
     seen = model_calling(app, [[call(tool.name, **args)]])
-    _, events = send(rose, 'x')
+    _, events = send(zaza, 'x')
     assert not ran and tool.name not in seen['offered'][0]
     assert seen['messages'][1][-1]['content'] == toolbox.told['refused']['fr']
     assert events[-1]['type'] == 'done'
 
 
-def test_lina_and_every_person_have_annonces(app, lina):
-    for login in ('tao', 'rose', 'paul', 'lina'):
+def test_aina_and_every_person_have_annonces(app, aina):
+    for login in ('tao', 'zaza', 'francois', 'aina'):
         assert 'annonces' in app.state.family.person(f'{login}@example.org').features
-    assert lina.get('/api/settings').json()['features']['annonces'] is True
+    assert aina.get('/api/settings').json()['features']['annonces'] is True
     seen = model_calling(app, [])
-    send(lina, 'x')
+    send(aina, 'x')
     assert {'photos_annonces', 'chercher_avec_photos'} <= set(seen['offered'][0])
     assert '写真は回答の下に自動表示' in seen['messages'][0][0]['content']
 
 
 @pytest.mark.parametrize("tool,args", [(annonces.SEARCH, {"recherche": "maison"}), (annonces.PHOTOS, {"liens": "https://site.example/1"})])
-def test_two_calls_budget_within_and_across_rounds(app, rose, monkeypatch, tool, args):
+def test_two_calls_budget_within_and_across_rounds(app, zaza, monkeypatch, tool, args):
     ran = []
     async def record(ctx, args):
         ran.append(args)
@@ -266,44 +266,44 @@ def test_two_calls_budget_within_and_across_rounds(app, rose, monkeypatch, tool,
     monkeypatch.setitem(toolbox.REGISTRY, tool.name, dataclasses.replace(tool, run=record))
     many = [call(tool.name, **args)] * 4
     seen = model_calling(app, [many, many])
-    _, events = send(rose, 'x')
+    _, events = send(zaza, 'x')
     assert len(ran) == 2
     assert tool.name not in seen['offered'][1]
     assert len([e for e in events if e.get('code') == tool.status]) == 2
 
 
-def test_cards_streamed_saved_reloaded_and_deleted(app, rose):
+def test_cards_streamed_saved_reloaded_and_deleted(app, zaza):
     reader(app)
     seen = model_calling(app, [[call('photos_annonces', liens='https://site.example/1')]])
-    chat_id, events = send(rose, 'maison')
+    chat_id, events = send(zaza, 'maison')
     streamed = [e['items'] for e in events if e['type'] == 'cards'][-1]
-    saved = rose.get(f'/api/chats/{chat_id}').json()['messages'][-1]['cards']
+    saved = zaza.get(f'/api/chats/{chat_id}').json()['messages'][-1]['cards']
     assert saved == streamed and len(saved) == 1 and saved[0]['image']
     assert 'house.jpg' not in seen['messages'][1][-1]['content']
     path = files.path_of(app.state.store, app.state.store.file_by_id(saved[0]['image']))
     assert path.exists()
-    assert rose.delete(f'/api/chats/{chat_id}').status_code == 200
+    assert zaza.delete(f'/api/chats/{chat_id}').status_code == 200
     assert not path.exists() and app.state.store.file_by_id(saved[0]['image']) is None
 
 
 @pytest.mark.parametrize('url', ['javascript:alert(1)', 'data:text/html,x', 'file:///tmp/a', '//site.example/1', 'ftp://site.example/1'])
-def test_chat_rejects_non_http_cards(app, rose, monkeypatch, url):
+def test_chat_rejects_non_http_cards(app, zaza, monkeypatch, url):
     async def bad(ctx, args):
         return Result('data', cards=[{'title': 'bad', 'url': url, 'image': None, 'facts': ''}])
     monkeypatch.setitem(toolbox.REGISTRY, annonces.PHOTOS.name, dataclasses.replace(annonces.PHOTOS, run=bad))
     model_calling(app, [[call('photos_annonces', liens='https://site.example/1')]])
-    chat_id, events = send(rose, 'x')
+    chat_id, events = send(zaza, 'x')
     assert all(e['items'] == [] for e in events if e['type'] == 'cards')
-    assert rose.get(f'/api/chats/{chat_id}').json()['messages'][-1]['cards'] == []
+    assert zaza.get(f'/api/chats/{chat_id}').json()['messages'][-1]['cards'] == []
 
 
 def test_delete_only_owned_web_photos_never_upload_or_drawing(app):
     store = app.state.store
-    chat = store.create_chat('u-rose', 'x')
+    chat = store.create_chat('u-zaza', 'x')
     cards, paths = [], {}
-    for name, owner, web, drawn in [('web', 'u-rose', True, False), ('upload', 'u-rose', False, False),
-                                     ('drawing', 'u-rose', False, True), ('both', 'u-rose', True, True),
-                                     ('other', 'u-lina', True, False)]:
+    for name, owner, web, drawn in [('web', 'u-zaza', True, False), ('upload', 'u-zaza', False, False),
+                                     ('drawing', 'u-zaza', False, True), ('both', 'u-zaza', True, True),
+                                     ('other', 'u-aina', True, False)]:
         store.add_file(id=name, user_id=owner, name=name, kind='photo', mime='image/jpeg', size=1, web=web, drawn=drawn)
         path = files.path_of(store, store.file_by_id(name))
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -312,15 +312,15 @@ def test_delete_only_owned_web_photos_never_upload_or_drawing(app):
         cards.append({'title': name, 'url': 'https://site.example/1', 'image': name, 'facts': ''})
     store.add_message(chat['id'], id='m', parent_id=None, role='assistant', content='')
     store.finish_message('m', '', 'done', cards=cards)
-    assert not store.delete_chat('u-lina', chat['id'])
+    assert not store.delete_chat('u-aina', chat['id'])
     assert all(p.exists() for p in paths.values())
-    assert store.delete_chat('u-rose', chat['id'])
+    assert store.delete_chat('u-zaza', chat['id'])
     assert not paths['web'].exists() and store.file_by_id('web') is None
     for name in ('upload', 'drawing', 'both', 'other'):
         assert paths[name].exists() and store.file_by_id(name) is not None
 
 
-def test_downloads_parallel_and_timeout_leaves_no_files(app, rose, monkeypatch):
+def test_downloads_parallel_and_timeout_leaves_no_files(app, zaza, monkeypatch):
     active, peak = 0, 0
     original = annonces.one
     async def delayed(*args):
@@ -336,24 +336,24 @@ def test_downloads_parallel_and_timeout_leaves_no_files(app, rose, monkeypatch):
     reader(app)
     result = run(app, liens='https://site.example/1 https://site.example/2')
     assert peak == 2 and len(result.cards) == 2
-    app.state.store.delete_web_files('u-rose', [c['image'] for c in result.cards])
+    app.state.store.delete_web_files('u-zaza', [c['image'] for c in result.cards])
     monkeypatch.setattr(toolbox, 'TIMEOUT', .001)
     model_calling(app, [[call('photos_annonces', liens='https://site.example/1')]])
-    _, events = send(rose, 'x')
+    _, events = send(zaza, 'x')
     assert events[-1]['type'] == 'done' and active == 0 and all_files(app) == []
 
 
-def test_deletion_during_download_cleans_new_files(app, rose, monkeypatch):
+def test_deletion_during_download_cleans_new_files(app, zaza, monkeypatch):
     reader(app)
     original = annonces.one
     async def deleting(context, *args):
         found = await original(context, *args)
-        for chat in app.state.store.chats_of('u-rose'):
-            app.state.store.delete_chat('u-rose', chat['id'])
+        for chat in app.state.store.chats_of('u-zaza'):
+            app.state.store.delete_chat('u-zaza', chat['id'])
         return found
     monkeypatch.setattr(annonces, 'one', deleting)
     model_calling(app, [[call('photos_annonces', liens='https://site.example/1')]])
-    send(rose, 'x')
+    send(zaza, 'x')
     assert all_files(app) == []
     assert not list(files.folder(app.state.store).rglob('*jpg'))
     assert not [p for p in files.folder(app.state.store).rglob('*') if p.is_file()]
@@ -370,7 +370,7 @@ def test_web_column_migrated(tmp_path):
     assert 'web' in columns and 'drawn' in columns
 
 
-def test_cancelled_tool_after_storage_cleans_unclaimed_files(app, rose, monkeypatch):
+def test_cancelled_tool_after_storage_cleans_unclaimed_files(app, zaza, monkeypatch):
     reader(app)
     original = annonces.PHOTOS.run
     async def cancelled(context, args):
@@ -378,20 +378,20 @@ def test_cancelled_tool_after_storage_cleans_unclaimed_files(app, rose, monkeypa
         raise asyncio.CancelledError
     monkeypatch.setitem(toolbox.REGISTRY, annonces.PHOTOS.name, dataclasses.replace(annonces.PHOTOS, run=cancelled))
     model_calling(app, [[call('photos_annonces', liens='https://site.example/1')]])
-    send(rose, 'x')
+    send(zaza, 'x')
     assert all_files(app) == []
     assert not [p for p in files.folder(app.state.store).rglob('*') if p.is_file()]
 
 
-def test_cards_accumulated_from_both_tools(app, rose):
+def test_cards_accumulated_from_both_tools(app, zaza):
     reader(app)
     model_calling(app, [[call('photos_annonces', liens='https://site.example/1'),
                          call('chercher_avec_photos', recherche='maison', nombre=1)]])
-    chat_id, events = send(rose, 'x')
+    chat_id, events = send(zaza, 'x')
     batches = [e['items'] for e in events if e['type'] == 'cards']
     assert [len(items) for items in batches] == [1, 2]
     assert len({c['image'] for c in batches[-1]}) == 2
-    assert rose.get(f'/api/chats/{chat_id}').json()['messages'][-1]['cards'] == batches[-1]
+    assert zaza.get(f'/api/chats/{chat_id}').json()['messages'][-1]['cards'] == batches[-1]
     assert app.state.searcher.image_queries == [('maison', 'fr')]
 
 
@@ -399,7 +399,7 @@ def test_stopping_after_tool_saves_partial_cards_and_deletion_cleans_them(app):
     from mia.chat import answer
     reader(app)
     store = app.state.store
-    chat = store.create_chat('u-rose', 'x')
+    chat = store.create_chat('u-zaza', 'x')
     store.add_message(chat['id'], id='q', parent_id=None, role='user', content='maison https://site.example/1')
     model_calling(app, [[call('photos_annonces', liens='https://site.example/1')]])
     async def stop():
@@ -413,7 +413,7 @@ def test_stopping_after_tool_saves_partial_cards_and_deletion_cleans_them(app):
     saved = store.messages_of(chat['id'])[-1]
     assert saved['status'] == 'partial' and len(saved['cards']) == 1
     assert saved['cards'][0]['image'] and len(all_files(app)) == 1
-    store.delete_chat('u-rose', chat['id'])
+    store.delete_chat('u-zaza', chat['id'])
     assert all_files(app) == []
 
 
@@ -421,5 +421,5 @@ def test_malformed_og_image_keeps_card_without_photo(app):
     requests = reader(app, page=PAGE.replace('/house.jpg', 'http://site.example:bad/'))
     result = run(app)
     assert len(result.cards) == 1 and result.cards[0]['image'] is None
-    assert result.cards[0]['title'] == 'Maison à Quimperlé' and '250 000 €' in result.cards[0]['facts']
+    assert result.cards[0]['title'] == 'Maison à Nantes' and '250 000 €' in result.cards[0]['facts']
     assert requests == ['https://site.example/1'] and all_files(app) == []

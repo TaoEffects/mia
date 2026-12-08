@@ -37,60 +37,60 @@ def send(client, content, **extra):
     return r, [json.loads(l[6:]) for l in r.text.splitlines() if l.startswith("data: ")]
 
 
-def test_automatic_images_draw_for_this_message_only(app, lina):
-    assert lina.put("/api/settings", json={"image_mode": "auto"}).json()["image_mode"] == "auto"
-    _, events = send(lina, "dessine-moi un chat roux")
+def test_automatic_images_draw_for_this_message_only(app, aina):
+    assert aina.put("/api/settings", json={"image_mode": "auto"}).json()["image_mode"] == "auto"
+    _, events = send(aina, "dessine-moi un chat roux")
     assert any(e.get("code") == "drawing" for e in events) and app.state.painter.calls
-    assert lina.get("/api/settings").json()["model"] == "mia-ou"  # the saved model did not change
+    assert aina.get("/api/settings").json()["model"] == "mia-ou"  # the saved model did not change
     calls = len(app.state.painter.calls)
-    send(lina, "et raconte-moi une histoire")
+    send(aina, "et raconte-moi une histoire")
     assert len(app.state.painter.calls) == calls
 
 
-def test_button_mode_never_draws_by_itself(app, lina):
-    send(lina, "dessine-moi un chat roux")
+def test_button_mode_never_draws_by_itself(app, aina):
+    send(aina, "dessine-moi un chat roux")
     assert app.state.painter.calls == []
 
 
-def test_automatic_reflexion(app, lina):
+def test_automatic_reflexion(app, aina):
     seen = []
     real = app.state.backend.stream
     app.state.backend.stream = lambda m, model, o: seen.append(o.get("réflexion")) or real(m, model, o)
-    lina.put("/api/settings", json={"reflexion_mode": "auto"})
-    send(lina, "bonjour")
-    send(lina, "combien font 37 * 48 ?")
+    aina.put("/api/settings", json={"reflexion_mode": "auto"})
+    send(aina, "bonjour")
+    send(aina, "combien font 37 * 48 ?")
     assert seen[0] is False and seen[-1] is True
 
 
-def test_everyone_picks_a_colour(tao, lina):
+def test_everyone_picks_a_colour(tao, aina):
     s = tao.get("/api/settings").json()
     assert [c["id"] for c in s["colours"]] == ["violet", "prune", "encre", "klein", "brique"] and s["colour"] == ""
     assert tao.put("/api/settings", json={"colour": "encre"}).status_code == 200
     assert tao.get("/api/me").json()["color"] == "#3B4596"
     assert tao.put("/api/settings", json={"colour": "rose"}).status_code == 403
-    assert lina.get("/api/settings").json()["colours"] == s["colours"]
-    assert lina.put("/api/settings", json={"colour": "encre"}).status_code == 200
-    assert lina.get("/api/me").json()["color"] == "#3B4596"
-    assert lina.put("/api/settings", json={"colour": ""}).status_code == 200
-    assert lina.get("/api/me").json()["color"] == "#F5C518"  # her colour, as famille.toml says
+    assert aina.get("/api/settings").json()["colours"] == s["colours"]
+    assert aina.put("/api/settings", json={"colour": "encre"}).status_code == 200
+    assert aina.get("/api/me").json()["color"] == "#3B4596"
+    assert aina.put("/api/settings", json={"colour": ""}).status_code == 200
+    assert aina.get("/api/me").json()["color"] == "#F5C518"  # her colour, as famille.toml says
 
 
-def test_list_style(lina):
-    assert lina.get("/api/settings").json()["list_style"] == "groups"
-    assert lina.put("/api/settings", json={"list_style": "flat"}).json()["list_style"] == "flat"
-    assert lina.put("/api/settings", json={"list_style": "n'importe"}).status_code == 400
+def test_list_style(aina):
+    assert aina.get("/api/settings").json()["list_style"] == "groups"
+    assert aina.put("/api/settings", json={"list_style": "flat"}).json()["list_style"] == "flat"
+    assert aina.put("/api/settings", json={"list_style": "n'importe"}).status_code == 400
 
 
-def test_each_person_has_their_own_welcome(tao, lina):
+def test_each_person_has_their_own_welcome(tao, aina):
     me = tao.get("/api/me").json()
     assert me["hello"] == ["bonjour"] and me["display_name"] == "Tao"
-    me = lina.get("/api/me").json()
+    me = aina.get("/api/me").json()
     assert me["display_name"] == "ミカ" and me["hello"] == ["こんにちは"] and len(me["hello_sub"]) == 3
 
 
-def test_the_model_calls_lina_by_her_name(app, lina):
+def test_the_model_calls_aina_by_her_name(app, aina):
     seen = []
     real = app.state.backend.stream
     app.state.backend.stream = lambda m, model, o: seen.append(m[0]["content"]) or real(m, model, o)
-    send(lina, "こんにちは")
+    send(aina, "こんにちは")
     assert "ミカ" in seen[0]

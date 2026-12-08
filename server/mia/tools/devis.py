@@ -202,21 +202,37 @@ def build_pdf(type_document: str, client: str, periode: str, rows, day: str, num
     pdf.ln(8)
 
     widths = (85, 25, 35, 35)
-    pdf.set_font(font, "B", 10)
-    pdf.set_fill_color(240, 232, 220)
-    for w, head in zip(widths, ("Désignation", "Quantité", "Prix unitaire", "Total")):
-        pdf.cell(w, 9, head, border=1, align="C", fill=True)
-    pdf.ln()
-    pdf.set_font(font, "", 10)
+
+    def header():
+        pdf.set_font(font, "B", 10)
+        pdf.set_fill_color(240, 232, 220)
+        for w, head in zip(widths, ("Désignation", "Quantité", "Prix unitaire", "Total")):
+            pdf.cell(w, 9, head, border=1, align="C", fill=True)
+        pdf.ln()
+        pdf.set_font(font, "", 10)
+
+    header()
     total = 0
+    line_h, pad = 5.5, 1.75
     for qty, label, unit, line_total in rows:
         total += line_total
         q = f"{qty:g}".replace(".", ",")
-        pdf.cell(widths[0], 9, label, border=1)
-        pdf.cell(widths[1], 9, q, border=1, align="C")
-        pdf.cell(widths[2], 9, _money(unit), border=1, align="R")
-        pdf.cell(widths[3], 9, _money(line_total), border=1, align="R")
-        pdf.ln()
+        # A long designation wraps inside its cell (long « Forfait goûter (…) » labels ran across other columns,
+        # 14/11): the row is as tall as its text, and moves whole to the next page if it does not fit.
+        lines = pdf.multi_cell(widths[0] - 2 * pad, line_h, label, align="L", dry_run=True, output="LINES")
+        h = max(9, len(lines) * line_h + 2 * pad)
+        if pdf.get_y() + h > pdf.page_break_trigger:
+            pdf.add_page()
+            header()
+        x, y = pdf.get_x(), pdf.get_y()
+        pdf.rect(x, y, widths[0], h)
+        pdf.set_xy(x + pad, y + (h - len(lines) * line_h) / 2)
+        pdf.multi_cell(widths[0] - 2 * pad, line_h, label, align="L")
+        pdf.set_xy(x + widths[0], y)
+        pdf.cell(widths[1], h, q, border=1, align="C")
+        pdf.cell(widths[2], h, _money(unit), border=1, align="R")
+        pdf.cell(widths[3], h, _money(line_total), border=1, align="R")
+        pdf.set_xy(x, y + h)
     pdf.set_font(font, "B", 11)
     pdf.cell(sum(widths[:3]), 10, "Total", border=1, align="R")
     pdf.cell(widths[3], 10, _money(total), border=1, align="R")
@@ -302,19 +318,97 @@ def set_filename(registry, file_id, name):
 TOOL = Tool(
     name="creer_document_pdf", feature="devis",
     # The old tool's descriptions (Claude's review: Sol's were too short to guide the model).
-    description="Crée le PDF d'un devis ou d'une facture de la personne, rendu sous la réponse. Les totaux et le montant en "
-                "lettres sont calculés automatiquement : ne les calcule pas toi-même.",
+    description="Crée le PDF d'un devis ou d'une facture de la personne, rendu sous la réponse. Seuls type_document, "
+                "client et lignes sont requis : le numéro (F/D), les totaux et le montant en lettres sont générés "
+                "automatiquement par le serveur ; l'adresse postale du client n'est pas nécessaire et date_document "
+                "prend la date du jour par défaut si omis. N'invente jamais les prix ou quantités manquants.",
     parameters={"type": "object", "properties": {
         "type_document": {"type": "string", "maxLength": 20, "description": "« DEVIS » ou « FACTURE »"},
         "client": {"type": "string", "maxLength": 500,
-                   "description": "client et événement, par exemple « Association Exemple, Festival Exemple »"},
+                   "description": "nom du client (et événement si connu), ex. « Association Exemple, Festival Exemple » ; l'adresse postale n'est pas demandée"},
         "lignes": {"type": "string", "maxLength": 16000,
                    "description": "une ligne par élément, au format « quantité | désignation | prix unitaire en euros », "
                                   "par exemple « 48 | Repas | 10 » puis « 2 | Frais de déplacement | 20 » sur la ligne "
                                   "suivante ; aucun total"},
         "periode": {"type": "string", "maxLength": 500,
-                    "description": "période ou date de la prestation, par exemple « Repas du 13 au 16 octobre 2026 »"},
+                    "description": "facultatif : période ou date de la prestation, par exemple « Repas du 13 au 16 octobre 2026 »"},
         "date_document": {"type": "string", "maxLength": 30,
-                          "description": "date du document au format 3/10/2026 ; vide pour la date du jour"}},
+                          "description": "facultatif : date du document au format 3/10/2026 ; vide pour la date du jour"}},
         "required": ["type_document", "client", "lignes"]},  # periode optional, as in the old tool
-    budget=2, status="preparing_invoice", prompt="devis", run=create, detail="type_document")
+    budget=2, status="preparing_invoice", prompt="devis", run=create, detail="type_document", once_per_answer=True)
+
+
+PDF_TOOLS = ("creer_document_pdf", "creer_pdf", "creer_tableur")
+_ACTION = re.compile(r"\b(?:re ?fais|refaire|refait|modifie|modifier|corrige|corriger|change|changer|rectifie|rectifier|"
+                     r"regenere|genere|generer|cree|creer|fais|faire|sors|sortir|lance|remets|remettre|ajoute|ajouter|"
+                     r"enleve|enlever|mets|mettre|nouveau|nouvelle)\b")
+_COMPLAINT = re.compile(r"\bpas (?:un|de|le|en) pdf\b|\btexte brut\b|\bpas de fichier\b|\bpas de document\b")
+_ACK_ONLY = re.compile(r"^\s*(?:parfait|merci(?:\s+beaucoup)?|super|nickel|top|ok|d['’ ]?accord|tres bien|c['’ ]?est bon|genial|impeccable)[\s!.,;?]*$", re.I)
+
+
+def wants_pdf(branch) -> str | None:
+    """The PDF tool this request needs, when the person clearly asks for a PDF, invoice or quote to be made or redone; else None.
+
+    Then the answer is held back until a real file exists: previously the model answered « modifie le pdf » and
+    « refais un pdf » with the PDF's text and « le nouveau PDF est sous la réponse », and no file."""
+    from .mails import _normalized
+    if not branch or branch[-1]["role"] != "user":
+        return None
+    text = _normalized(re.sub(r"[’']", " ", branch[-1]["content"]))  # « d’en faire » → « d en faire »
+    if re.search(r"\bcomment\b", text):
+        return None
+    made = [f.get("tool") or ("creer_document_pdf" if re.match(r"(?:Devis|Facture)\b", f.get("name", "")) else "creer_pdf")
+            for m in branch[:-1] if m["role"] == "assistant"
+            for f in m.get("files", []) if f.get("kind") == "document"]
+    pdf = re.search(r"\bpdf\b", text)
+    invoice = re.search(r"\b(?:devis|facture)\b", text)
+    paper = re.search(r"\b(?:pdf|devis|facture|document)\b", text)
+    action = _ACTION.search(text) or (made and re.search(
+        r"\b(?:en (?:re)?faire|en (?:re)?fais|refais en|fais en|un autre|une autre|un nouveau|encore un|plus gros|plus long)\b", text))
+    again = made and re.search(r"\b(?:en (?:re)?faire|en (?:re)?fais|refais en|fais en|un autre|une autre|encore un)\b", text)
+    if not ((pdf and action) or (invoice and action) or (made and paper and action) or (made and _COMPLAINT.search(text)) or again):
+        return None
+    if invoice:
+        return "creer_document_pdf"
+    if made:
+        return made[-1]
+    return "creer_pdf"
+
+
+NOT_MADE = {"fr": "Je n'ai pas réussi à faire le PDF cette fois. Redis-moi ce qu'il doit contenir (client, lignes, dates) "
+                  "et je le refais.",
+            "ja": "今回はPDFを作れませんでした。内容（お客さま、項目、日付）をもう一度教えてください。作り直します。"}
+
+
+_CLAIM = re.compile(r"\b(?:sous (?:la|ta|cette) reponse|ci dessous|juste en dessous|est pret|est prete|est la|t ai fait|j ai fait|"
+                    r"j ai cree|j ai genere|c est fait|voila|voici)\b")
+_PAPER = re.compile(r"\b(?:pdf|document|devis|facture|tableur|excel|xlsx)\b")
+
+
+def claimed_pdf(said: str, branch, usable: set[str]) -> str | None:
+    """The PDF tool to run when an answer says a PDF is ready although no tool made one (Tao, 15/11: « assez gros et
+    stylé » had no « pdf » in it, the model answered « le pdf est sous la réponse » and there was none).
+    Never triggers on a simple acknowledgement (« Parfait », « Merci ») when a PDF was already created on the previous turn."""
+    from .mails import _normalized
+    last_user = _normalized(re.sub(r"[’']", " ", branch[-1]["content"])) if branch and branch[-1].get("role") == "user" else ""
+    if _ACK_ONLY.match(last_user):
+        return None
+    prev_assistant = next((m for m in reversed(branch[:-1]) if m.get("role") == "assistant"), None) if branch else None
+    if prev_assistant and any(f.get("kind") == "document" for f in prev_assistant.get("files", [])):
+        if not (_ACTION.search(last_user) or _COMPLAINT.search(last_user)):
+            return None
+    text = _normalized(re.sub(r"[’']", " ", said))
+    if not (_PAPER.search(text) and _CLAIM.search(text)):
+        return None
+    made = [f.get("tool") or ("creer_document_pdf" if re.match(r"(?:Devis|Facture)\b", f.get("name", "")) else "creer_pdf")
+            for m in branch if m["role"] == "assistant" for f in m.get("files", []) if f.get("kind") == "document"]
+    if re.search(r"\b(?:tableur|excel|xlsx)\b", text):
+        made = ["creer_tableur"]
+    name = made[-1] if made and made[-1] in PDF_TOOLS else (
+        "creer_document_pdf" if re.search(r"\b(?:devis|facture)\b", text) else "creer_pdf")
+    return name if name in usable else None
+
+
+MADE_SILENTLY = {"fr": "C'est fait : le PDF est sous la réponse.", "ja": "できました。PDFは回答の下にあります。"}
+ALREADY_MADE = {"fr": "Ce PDF vient déjà d'être créé, il est sous la réponse : ne le refais pas.",
+                "ja": "このPDFはもう作りました（回答の下）。作り直さないでください。"}

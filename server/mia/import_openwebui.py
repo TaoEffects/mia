@@ -226,7 +226,7 @@ def import_chats(source: str, target: Path, *, dry_run: bool = False) -> dict[st
                         # Also protects against another importer started after our preview.
                         if db.execute("select 1 from chats where id = ?", (chat_id,)).fetchone():
                             continue
-                        db.execute("insert into chats values (?, ?, ?, ?, ?, ?)",
+                        db.execute("insert into chats (id, user_id, title, current_id, created_at, updated_at) values (?, ?, ?, ?, ?, ?)",
                                    (chat_id, row["user_id"], str(row["title"] or "")[:200], parent, created, updated))
                         db.executemany("insert into messages "
                                        "(id, chat_id, parent_id, role, content, model, created_at) values (?, ?, ?, ?, ?, ?, ?)",

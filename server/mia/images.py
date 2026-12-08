@@ -31,7 +31,12 @@ SETTLE_MAX_POLL = 30.0  # then up to this
 FINISHED = {"cancelled", "done", "failed"}
 log = logging.getLogger("mia")
 
-RETOUCH = "Edit this photo: {asked}. Keep the same person, face, clothes and background unless asked."
+RETOUCH = ("Edit this photo: {asked}. Use the provided reference image. "
+           "Unless the request explicitly changes them, preserve the exact number of people, their identities, "
+           "ages, facial features, expressions, poses, positions, hair and clothing. "
+           "Preserve the original location, background, objects, composition and framing. "
+           "For a style change, redraw this same scene in that style; do not replace its setting with a stereotypical scene, "
+           "rejuvenate the people, or invent new people or objects.")
 CHANGE = "{previous} Modification demandée : {asked}"
 
 
@@ -58,6 +63,11 @@ class Painter:
 
     def __init__(self, url: str, transport: httpx.AsyncBaseTransport | None = None):
         self._client = httpx.AsyncClient(base_url=url, timeout=httpx.Timeout(30, read=TIMEOUT), transport=transport)
+
+    async def cancel(self, task_id: str) -> str:
+        response = await self._client.post(f"/mia/tasks/{task_id}/cancel", timeout=10)
+        response.raise_for_status()
+        return response.json()["state"]
 
     async def draw(self, prompt: str, refs: list[str], task_id: str, size: tuple[int, int] | None = None) -> bytes:
         """The drawing. If the connection is lost once the request may have reached the server, the drawing may

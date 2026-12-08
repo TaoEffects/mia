@@ -86,6 +86,27 @@ create table if not exists settings (
     user_id text primary key references users(id) on delete cascade,
     data    text not null                      -- JSON, see settings.py
 );
+create table if not exists memories (
+    id          text primary key,
+    user_id     text not null references users(id) on delete cascade,
+    category    text not null default 'preference',
+    content     text not null,
+    keywords    text not null default '',
+    source      text not null default 'explicit',
+    source_chat text,
+    confidence  real not null default 1.0,
+    created_at  integer not null,
+    updated_at  integer not null,
+    last_used   integer not null default 0
+);
+create index if not exists memories_by_user on memories(user_id, updated_at desc);
+create table if not exists chat_memory_snapshots (
+    chat_id     text primary key references chats(id) on delete cascade,
+    user_id     text not null references users(id) on delete cascade,
+    prompt_text text not null,
+    memory_ids  text not null default '[]',
+    created_at  integer not null
+);
 """
 
 
@@ -131,6 +152,8 @@ class Store:
                 c.execute("alter table files add column web integer not null default 0")
             if "drawn" not in {r[1] for r in c.execute("pragma table_info(files)")}:  # databases from lot 5a
                 c.execute("alter table files add column drawn integer not null default 0")
+            if "ephemeral" not in {r[1] for r in c.execute("pragma table_info(chats)")}:  # 05/12
+                c.execute("alter table chats add column ephemeral integer not null default 0")
 
     @contextmanager
     def connect(self):
@@ -154,6 +177,10 @@ class Store:
     def user_by_email(self, email: str):
         with self.connect() as c:
             return c.execute("select * from users where email = ?", (email,)).fetchone()
+
+    def user_by_id(self, id: str):
+        with self.connect() as c:
+            return c.execute("select * from users where id = ?", (id,)).fetchone()
 
     def upsert_user(self, *, id: str, email: str, name: str, role: str, password_hash: str,
                     locale: str = "fr-FR", created_at: int | None = None) -> None:
@@ -206,16 +233,51 @@ class Store:
     # ---------------------------------------------------------------- chats
     def chats_of(self, user_id: str) -> list[dict]:
         with self.connect() as c:
-            rows = c.execute("select id, title, updated_at from chats where user_id = ? order by updated_at desc",
-                             (user_id,))
+            rows = c.execute("select id, title, updated_at from chats where user_id = ? and ephemeral = 0 "
+                             "order by updated_at desc", (user_id,))
             return [dict(r) for r in rows]
 
-    def create_chat(self, user_id: str, title: str) -> dict:
+    def create_chat(self, user_id: str, title: str, ephemeral: bool = False) -> dict:
+        """`ephemeral` (05/12): never listed, deleted with its files when the person leaves it (or by
+        delete_stale_ephemeral when the page could not say so)."""
         chat = {"id": new_id(), "user_id": user_id, "title": title, "current_id": None,
-                "created_at": now(), "updated_at": now()}
+                "created_at": now(), "updated_at": now(), "ephemeral": int(ephemeral)}
         with self.connect() as c:
-            c.execute("insert into chats values (:id, :user_id, :title, :current_id, :created_at, :updated_at)", chat)
+            c.execute("insert into chats (id, user_id, title, current_id, created_at, updated_at, ephemeral) "
+                      "values (:id, :user_id, :title, :current_id, :created_at, :updated_at, :ephemeral)", chat)
         return chat
+
+    def forget_ephemeral(self, user_id: str, chat_id: str) -> bool:
+        """Deletes an ephemeral chat and the files that only it used (sent photos, drawings, documents it made)."""
+        from .files import path_of
+        with self.connect() as c:
+            c.execute("begin immediate")
+            if not c.execute("select 1 from chats where id = ? and user_id = ? and ephemeral = 1", (chat_id, user_id)).fetchone():
+                return False
+            ids = {f.get("id") for row in c.execute("select meta from messages where chat_id = ?", (chat_id,))
+                   for f in json.loads(row[0] or "{}").get("files", []) if isinstance(f, dict)}
+            for file_id in filter(None, ids):
+                elsewhere = c.execute("select 1 from messages where chat_id != ? and meta like ?",
+                                      (chat_id, f'%"{file_id}"%')).fetchone()
+                row = c.execute("select * from files where id = ? and user_id = ?", (file_id, user_id)).fetchone()
+                if row is None or elsewhere:
+                    continue
+                target = path_of(self, row)
+                for path in (target, target.with_suffix(".txt"), target.with_suffix(".cut")):
+                    path.unlink(missing_ok=True)
+                c.execute("delete from files where id = ?", (file_id,))
+            cards = {card.get("image") for row in c.execute("select meta from messages where chat_id = ?", (chat_id,))
+                     for card in json.loads(row[0] or "{}").get("cards", [])}
+            self._delete_web_files(c, user_id, cards)
+            c.execute("delete from chats where id = ?", (chat_id,))
+            return True
+
+    def delete_stale_ephemeral(self, idle_seconds: int = 6 * 3600) -> int:
+        """Ephemeral chats left behind (a closed tab, a phone that never came back), after `idle_seconds`."""
+        with self.connect() as c:
+            rows = list(c.execute("select id, user_id from chats where ephemeral = 1 and updated_at < ?",
+                                  (now() - idle_seconds,)))
+        return sum(self.forget_ephemeral(r["user_id"], r["id"]) for r in rows)
 
     def chat_of(self, user_id: str, chat_id: str) -> dict | None:
         """The chat if it belongs to this person, else None (callers answer 404 either way)."""

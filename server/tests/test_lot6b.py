@@ -67,35 +67,35 @@ def lire(**args):
 
 # ---------------------------------------------------------------- what there is to read
 
-def test_offered_only_with_something_to_read(app, rose):
+def test_offered_only_with_something_to_read(app, zaza):
     seen = model(app, [])
-    send(rose, "bonjour")
+    send(zaza, "bonjour")
     assert "lire_document" not in seen["offered"][0]
     assert "lire_document" not in seen["messages"][0][0]["content"]  # nor its instructions
-    photo = upload(rose, png(), "image/png", "facture.png")
+    photo = upload(zaza, png(), "image/png", "facture.png")
     seen = model(app, [])
-    send(rose, "lis-moi ça", [photo])
+    send(zaza, "lis-moi ça", [photo])
     assert "lire_document" in seen["offered"][0] and "lire_document" in seen["messages"][0][0]["content"]
 
 
-def test_a_pdf_with_text_is_not_a_scan(app, rose):
+def test_a_pdf_with_text_is_not_a_scan(app, zaza):
     from pypdf import PdfWriter
     out = io.BytesIO()
     w = PdfWriter()
     w.add_blank_page(200, 200)
     w.write(out)
-    blank = upload(rose, out.getvalue(), "application/pdf", "vide.pdf")  # no text: a scan
+    blank = upload(zaza, out.getvalue(), "application/pdf", "vide.pdf")  # no text: a scan
     seen = model(app, [])
-    send(rose, "x", [blank])
+    send(zaza, "x", [blank])
     assert "lire_document" in seen["offered"][0]
 
 
 # ---------------------------------------------------------------- reading, under the answer's slot
 
-def test_reading_a_photo_swaps_the_models_under_the_same_slot(app, rose):
-    photo = upload(rose, png(), "image/png", "ticket.png")
+def test_reading_a_photo_swaps_the_models_under_the_same_slot(app, zaza):
+    photo = upload(zaza, png(), "image/png", "ticket.png")
     seen = model(app, [[lire()]])
-    events = send(rose, "lis précisément le total", [photo])
+    events = send(zaza, "lis précisément le total", [photo])
     assert {"type": "status", "code": "reading_document"} in events and events[-1]["type"] == "done"
     answer_engine = app.state.family.models["mia-ou"].engine
     ocr = [c for c in seen["calls"] if c[0] == "glm-ocr"]
@@ -112,18 +112,18 @@ def test_reading_a_photo_swaps_the_models_under_the_same_slot(app, rose):
     assert app.state.backend.loaded == answer_engine and not app.state.slot.busy
 
 
-def test_table_mode(app, rose):
-    photo = upload(rose, png(), "image/png", "releve.png")
+def test_table_mode(app, zaza):
+    photo = upload(zaza, png(), "image/png", "releve.png")
     seen = model(app, [[lire(mode="Tableau")]])
-    send(rose, "x", [photo])
+    send(zaza, "x", [photo])
     ocr = next(c for c in seen["calls"] if c[0] == "glm-ocr")
     assert ocr[4][0]["content"][1]["text"] == "Table Recognition:"
 
 
-def test_a_scanned_pdf_is_read_page_by_page_up_to_four(app, rose):
-    scan = upload(rose, scanned_pdf(5), "application/pdf", "scan.pdf")
+def test_a_scanned_pdf_is_read_page_by_page_up_to_four(app, zaza):
+    scan = upload(zaza, scanned_pdf(5), "application/pdf", "scan.pdf")
     seen = model(app, [[lire()]])
-    send(rose, "x", [scan])
+    send(zaza, "x", [scan])
     ocr = [c for c in seen["calls"] if c[0] == "glm-ocr"]
     assert len(ocr) == lecture.MAX_IMAGES
     with Image.open(io.BytesIO(__import__("base64").b64decode(
@@ -132,26 +132,26 @@ def test_a_scanned_pdf_is_read_page_by_page_up_to_four(app, rose):
     assert "--- page/photo 4 ---" in seen["messages"][1][-1]["content"]
 
 
-def test_one_reading_per_answer(app, rose):
-    photo = upload(rose, png(), "image/png", "a.png")
+def test_one_reading_per_answer(app, zaza):
+    photo = upload(zaza, png(), "image/png", "a.png")
     seen = model(app, [[lire(), lire()]])
-    send(rose, "x", [photo])
+    send(zaza, "x", [photo])
     results = [m["content"] for m in seen["messages"][1] if m["role"] == "tool"]
     assert len([c for c in seen["calls"] if c[0] == "glm-ocr"]) == 1
     assert results[1] == toolbox.told["refused"]["fr"]
 
 
-def test_its_own_time_limit_not_the_minute_of_other_tools(app, rose, monkeypatch):
+def test_its_own_time_limit_not_the_minute_of_other_tools(app, zaza, monkeypatch):
     """GLM-OCR in, up to 4 images, the answering model back: about 1.5 min, more than tools.TIMEOUT."""
     monkeypatch.setattr(toolbox, "TIMEOUT", 0.05)
     app.state.backend.load_delay = 0.1
-    photo = upload(rose, png(), "image/png", "a.png")
+    photo = upload(zaza, png(), "image/png", "a.png")
     seen = model(app, [[lire()]])
-    send(rose, "x", [photo])
+    send(zaza, "x", [photo])
     assert "TOTAL 42,00 €" in seen["messages"][1][-1]["content"]
 
 
-def test_glm_ocr_unavailable_the_answer_model_comes_back(app, rose):
+def test_glm_ocr_unavailable_the_answer_model_comes_back(app, zaza):
     backend = app.state.backend
     real = backend.load
 
@@ -161,18 +161,18 @@ def test_glm_ocr_unavailable_the_answer_model_comes_back(app, rose):
         await real(engine)
 
     backend.load = load
-    photo = upload(rose, png(), "image/png", "a.png")
+    photo = upload(zaza, png(), "image/png", "a.png")
     seen = model(app, [[lire()]])
-    events = send(rose, "x", [photo])
+    events = send(zaza, "x", [photo])
     assert lecture.FAILED["fr"] in seen["messages"][1][-1]["content"] and events[-1]["type"] == "done"
     assert backend.loaded == app.state.family.models["mia-ou"].engine
 
 
-def test_without_the_right_or_switched_off(app, rose):
-    photo = upload(rose, png(), "image/png", "a.png")
-    rose.put("/api/settings", json={"features": {"lecture": False}})
+def test_without_the_right_or_switched_off(app, zaza):
+    photo = upload(zaza, png(), "image/png", "a.png")
+    zaza.put("/api/settings", json={"features": {"lecture": False}})
     seen = model(app, [[lire()]])
-    send(rose, "x", [photo])
+    send(zaza, "x", [photo])
     assert "lire_document" not in seen["offered"][0] and not [c for c in seen["calls"] if c[0] == "glm-ocr"]
     assert seen["messages"][1][-1]["content"] == toolbox.told["refused"]["fr"]
 
@@ -248,7 +248,7 @@ def test_the_wake_of_lot_3_also_holds_when_stopped_twice():
 
 # ---------------------------------------------------------------- Sol's counter-review of fc8f35b
 
-def test_a_reading_stopped_by_its_time_limit_gives_the_answer_its_model_back(app, rose, monkeypatch):
+def test_a_reading_stopped_by_its_time_limit_gives_the_answer_its_model_back(app, zaza, monkeypatch):
     """GLM-OCR loaded, then the tool's time limit: the answer goes on, so its own model must be loaded again
     (under the same slot) before the next call. Before: the next call ran with GLM-OCR still loaded."""
     monkeypatch.setitem(toolbox.REGISTRY, "lire_document", dataclasses.replace(lecture.TOOL, timeout=0.1))
@@ -263,21 +263,21 @@ def test_a_reading_stopped_by_its_time_limit_gives_the_answer_its_model_back(app
             yield piece
 
     backend.stream = slow_ocr
-    photo = upload(rose, png(), "image/png", "a.png")
-    events = send(rose, "x", [photo])
+    photo = upload(zaza, png(), "image/png", "a.png")
+    events = send(zaza, "x", [photo])
     answer_engine = app.state.family.models["mia-ou"].engine
-    assert seen["messages"][1][-1]["content"] == toolbox.told["failed"]["fr"] and events[-1]["type"] == "done"
+    assert seen["messages"][1][-1]["content"] == toolbox.told["timeout"]["fr"] and events[-1]["type"] == "done"
     after = [c for c in seen["calls"] if c[0] != "glm-ocr"][-1]
     assert after[1] == answer_engine  # its own model in place for the rest of the answer
 
 
-def test_a_person_stopping_during_the_reading_reloads_nothing(app, rose):
+def test_a_person_stopping_during_the_reading_reloads_nothing(app, zaza):
     """A real stop (the page closed): no load of the answering model afterwards (it would only cost GPU time)."""
     from mia.chat import answer
 
     backend = app.state.backend
-    photo = upload(rose, png(), "image/png", "a.png")
-    chat = rose.post("/api/chats", json={}).json()
+    photo = upload(zaza, png(), "image/png", "a.png")
+    chat = zaza.post("/api/chats", json={}).json()
     store = app.state.store
     store.add_message(chat["id"], id="q", parent_id=None, role="user", content="lis", files=[
         {"id": photo, "name": "a.png", "kind": "photo", "mime": "image/png"}])
@@ -315,17 +315,17 @@ def test_a_person_stopping_during_the_reading_reloads_nothing(app, rose):
     assert reloads == 0 and loaded == "glm-ocr" and not app.state.slot.busy
 
 
-def test_a_partial_reading_is_said(app, rose):
+def test_a_partial_reading_is_said(app, zaza):
     """Sol: a 5-page scan was read as if complete. Now the model is told 4 of 5 were read."""
-    scan = upload(rose, scanned_pdf(5), "application/pdf", "scan.pdf")
+    scan = upload(zaza, scanned_pdf(5), "application/pdf", "scan.pdf")
     seen = model(app, [[lire()]])
-    send(rose, "transcris toutes les pages", [scan])
+    send(zaza, "transcris toutes les pages", [scan])
     result = seen["messages"][1][-1]["content"]
     assert "lecture partielle : 4 pages ou photos lues sur 5" in result
 
 
-def test_a_complete_reading_says_nothing_more(app, rose):
-    scan = upload(rose, scanned_pdf(3), "application/pdf", "scan.pdf")
+def test_a_complete_reading_says_nothing_more(app, zaza):
+    scan = upload(zaza, scanned_pdf(3), "application/pdf", "scan.pdf")
     seen = model(app, [[lire()]])
-    send(rose, "x", [scan])
+    send(zaza, "x", [scan])
     assert "partielle" not in seen["messages"][1][-1]["content"]

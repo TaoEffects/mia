@@ -1,0 +1,18 @@
+Mia et Blender
+
+Sur le PC fixe, décompresse l’archive et ouvre PowerShell dans le dossier.
+Il faut Python 3.10+ (commande py) et Blender 5.2. Aucun paquet Python à ajouter.
+
+1. Dans Mia, active mia.gent puis ouvre Blender et choisis « jumeler mon PC ».
+2. Lance une fois : py lanceur.py --pair
+3. Indique l’adresse de Mia accessible depuis le PC et colle le jeton.
+   Pour une adresse HTTP sur un réseau de confiance :
+   py lanceur.py --pair --allow-http
+   En HTTPS, le jeton est protégé pendant le transfert.
+4. Aux prochaines utilisations : py lanceur.py
+   Laisse la fenêtre ouverte le temps des tâches.
+   Sur Mac ou Linux, remplace py par python3.
+
+Si Blender n’est pas détecté, ajoute --blender "chemin complet vers blender.exe".
+Le lanceur démarre son propre Blender en arrière-plan pour chaque scène.
+Un nouveau jumelage remplace le précédent pour le compte Mia.

@@ -226,7 +226,7 @@ SEARCH = Tool(
                 "Les photos sont montrées automatiquement à la personne sous ta réponse.",
     parameters={"type": "object", "properties": {
         "recherche": {"type": "string", "maxLength": 400,
-                      "description": "ce qu'il faut chercher, précis, par exemple « maison à vendre Quimperlé 3 chambres »"},
+                      "description": "ce qu'il faut chercher, précis, par exemple « maison à vendre Nantes 3 chambres »"},
         "nombre": {"type": "integer", "minimum": 1, "maximum": 8,
                    "description": "nombre de résultats (5 par défaut, 8 au maximum)"}},
         "required": ["recherche"]},
